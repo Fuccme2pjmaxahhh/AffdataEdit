@@ -146,7 +146,7 @@ namespace Arcade.Gameplay
         {
             if (!tap.Enable) return;
             var manager = ArcArcManager.Instance;
-            Matrix4x4 parent = tap.GetParentMatrix(arcLayerMatrix);
+            Matrix4x4 parent = arcLayerMatrix;
             Mesh mesh = tap.Arc.IsSfx ? ArcNoteMeshes.Sfx : ArcNoteMeshes.Cube;
             var data = NoteInstance.Create(parent * tap.ModelMatrix, 3, tap.Selected);
             data.HighColor = tap.TintColor;
@@ -161,9 +161,14 @@ namespace Arcade.Gameplay
             var shadow = tap.Arc.IsSfx ? sfxTapShadow : normalTapShadow;
             if (manager.ArcTapShadowSkin)
             {
+                Color color = tap.ShadowColor;
+                if (color.a <= 0) return;
                 var style = GetStyle(shadow);
-                Matrix4x4 local = tap.GetShadowMatrix(GetSprite(manager.ArcTapShadowSkin).Bounds, style.Rotation);
-                SubmitSprite(manager.ArcTapShadowSkin, parent * local, tap.ShadowColor, shadow, shadow.sortingOrder, 0);
+                var sprite = GetSprite(manager.ArcTapShadowSkin);
+                Matrix4x4 local = tap.GetShadowMatrix(sprite.Bounds, style.Rotation);
+                var shadowData = NoteInstance.Create(parent * local * style.Flip, 0);
+                shadowData.HighColor = color;
+                Submit(sprite.Mesh, sprite.Texture, shadowData, "Arc", 2, style.Queue, arcTapShadow: true);
             }
         }
 
@@ -263,7 +268,7 @@ namespace Arcade.Gameplay
             Submit(mesh, texture, data, layer, order, queue, note: note);
         }
         internal void Submit(Mesh mesh, Texture texture, in NoteInstance data, string layer, int order,
-            int queue = 3000, int submesh = 0, int depthWrite = 0, int depthTest = 4, int? arcSortKey = null, ArcNote note = null, bool connection = false, Vector3 connectionEnd = default, Vector3 connectionNormal = default)
+            int queue = 3000, int submesh = 0, int depthWrite = 0, int depthTest = 4, int? arcSortKey = null, ArcNote note = null, bool connection = false, Vector3 connectionEnd = default, Vector3 connectionNormal = default, bool arcTapShadow = false)
         {
             // Shared meshes and sorting layers need one native lookup per frame, not per segment.
             if (!meshBounds.TryGetValue(mesh, out var localBounds))
@@ -280,7 +285,9 @@ namespace Arcade.Gameplay
             EnsureSortCapacity(items.Count + 1);
             frameInputs[items.Count] = new FrameInput { Data = data, LocalBounds = localBounds, Connection = connection, ConnectionEnd = connectionEnd, ConnectionNormal = connectionNormal };
             sortKeys[items.Count] = new SortKey { Index = items.Count, LayerValue = sortingLayer.value, Order = order, Queue = queue,
-                DistanceOrdered = layer == "Arc", ArcFace = arcSortKey.HasValue, ArcKey = arcSortKey.GetValueOrDefault() };
+                DistanceOrdered = layer == "Arc" && !arcTapShadow && data.Options.x != 4,
+                ArcGroup = arcSortKey.HasValue ? ArcSortGroup.Body : arcTapShadow ? ArcSortGroup.TapShadow : ArcSortGroup.Default,
+                ArcKey = arcSortKey.GetValueOrDefault() };
             items.Add(new Item { Note = note, Mesh = mesh, Texture = texture ? texture : whiteTexture,
                 Layer = sortingLayer.id, LayerValue = sortingLayer.value, Order = order, Queue = queue,
                 Submesh = submesh, DepthWrite = depthWrite, DepthTest = depthTest });

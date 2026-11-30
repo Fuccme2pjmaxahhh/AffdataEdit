@@ -45,6 +45,8 @@ namespace Arcade.Gameplay
 		private readonly List<double> segmentProgress = new List<double>();
 		internal int BuiltRenderEndTiming { get; private set; }
 		private int zeroLengthVoidArcDisappearTime = int.MaxValue;
+        private bool projectsShadow;
+        private Vector2 slamEndX;
 
 		public ArcArc Arc => arc;
 		public bool EnableHead => headEnable;
@@ -197,9 +199,11 @@ namespace Arcade.Gameplay
 			var parent = Parent;
 			var gold = skin.TraceBodyGoldTexture;
 			int noteKey = ArcRenderOrder.NoteKey(arc.TimingGroup?.Id ?? 0, arc.Timing, arc.EndTiming, arc.Color);
+            Color shadowTint = projectsShadow
+                ? ArcSkinManager.Instance.GetSegmentShadowTint(arc) : Color.clear;
 			for (int i = 0; i < segments.Count; i++)
 				segments[i].Submit(renderer, parent, skin.DefaultTexture, skin.HighlightTexture, gold, arc.Color,
-					ArcRenderOrder.SegmentKey(noteKey, i, arc.IsVoid), arc);
+					ArcRenderOrder.SegmentKey(noteKey, i, arc.IsVoid), arc, shadowTint, slamEndX);
 			renderer.SubmitHead(this, parent, highlighted ? skin.HighlightTexture : skin.DefaultTexture);
 			var height = skin.HeightIndicatorRenderer;
 			if (heightIndicatorEnable)
@@ -271,6 +275,9 @@ namespace Arcade.Gameplay
 			InstantiateSegment(segmentCount);
 
 			float startVelocity = timingManager.CalculateVelocityAtTiming(arc.Timing, arc.TimingGroup);
+            // The projection gate uses time per unit. At +0 BPM this is +infinity:
+            // the regular strip collapses, but an instantaneous slam still has depth.
+            projectsShadow = 1f / startVelocity > 0;
 			float SegmentZ(float offset)
 			{
 				if (!ArcArcRenderer.AllowCrossTiming) return -offset * startVelocity / 1000f;
@@ -281,7 +288,6 @@ namespace Arcade.Gameplay
 				return -position / 1000f;
 			}
 
-			float startHeight = 0;
 			float endHeight = arc.YStart;
 			Vector3 start = new Vector3();
 			Vector3 end = new Vector3(ArcAlgorithm.ArcXToWorld(arc.XStart), ArcAlgorithm.ArcYToWorld(arc.YStart));
@@ -291,18 +297,35 @@ namespace Arcade.Gameplay
 				float fromOffset = (float)(segmentProgress[i] * renderDuration);
 				float endOffset = (float)(segmentProgress[i + 1] * renderDuration);
 				bool last = i == segmentCount - 1;
-				startHeight = endHeight;
 				start = end;
 				endHeight = last ? arc.YEnd : ArcAlgorithm.Y(arc.YStart, arc.YEnd, progress, arc.CurveType);
 				float x = last ? arc.XEnd : ArcAlgorithm.X(arc.XStart, arc.XEnd, progress, arc.CurveType);
 				end = new Vector3(ArcAlgorithm.ArcXToWorld(x), ArcAlgorithm.ArcYToWorld(endHeight), SegmentZ(endOffset));
 				// Extend geometry to the successor while preserving zero-duration slam timing.
-				segments[i].BuildSegment(start, end, arc.IsVoid ? ArcArcRenderer.OffsetVoid : ArcArcRenderer.OffsetNormal,
-					arc.Timing + fromOffset, last ? arc.EndTiming : arc.Timing + endOffset, startHeight, endHeight);
+                var segment = segments[i];
+                segment.BuildSegment(start, end, arc.IsVoid ? ArcArcRenderer.OffsetVoid : ArcArcRenderer.OffsetNormal,
+                    arc.Timing + fromOffset, last ? arc.EndTiming : arc.Timing + endOffset, endHeight);
+                if (projectsShadow && !arc.IsVoid && segment.FromTiming == segment.ToTiming)
+                    slamEndX = GetSlamEndX(segment, timingManager);
 			}
 			HighColor = GetColor(true);
 			LowColor = GetColor(false);
 		}
+
+        private Vector2 GetSlamEndX(ArcSegmentData segment, ArcTimingManager timing)
+        {
+            var next = ArcArcManager.FindShadowSuccessor(arc);
+            if (next == null) return new Vector2(segment.ToPos.x, segment.ToPos.x);
+            float length = (next.RenderEndTiming - next.Timing)
+                * timing.CalculateVelocityAtTiming(next.Timing, next.TimingGroup);
+            float distance = 3000f + segment.ToPos.z - segment.FromPos.z;
+            float progress = length != 0 && distance <= length ? distance / length : 0;
+            float near = ArcAlgorithm.ArcXToWorld(next.XStart);
+            float far = ArcAlgorithm.ArcXToWorld(ArcAlgorithm.X(next.XStart, next.XEnd, progress, next.CurveType));
+            far = segment.FromPos.x > segment.ToPos.x
+                ? Mathf.Min(far, segment.FromPos.x) : Mathf.Max(far, segment.FromPos.x);
+            return new Vector2(near, far);
+        }
 
 		public void UpdateArc()
 		{

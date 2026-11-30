@@ -184,6 +184,36 @@ namespace Arcade.Gameplay
             return color;
         }
 
+        internal Color GetSegmentShadowTint(Chart.ArcArc arc)
+        {
+            var group = arc.TimingGroup;
+            if (group != null && (group.NoShadow || group.ShadowBlockArea)) return Color.clear;
+            bool trace = arc.IsVoid;
+            Color tint;
+            if (group != null && group.ShadowSide >= 0)
+            {
+                bool dark = group.ShadowSide == 1 || group.ShadowSide == 4;
+                tint = (group.IgnoreShadowSideColor ? darkShadow : dark) ? Color.white : Color.black;
+                tint.a = (dark ? (trace ? 10f : 30f) : (trace ? 20f : 50f)) / 255f;
+            }
+            else tint = GetShadowTint(trace);
+            float opacity = trace ? (arc.LineType == Chart.ArcLineType.TrueIsVoid && group?.TraceBodyGold == true ? 188f : 125f) / 255f
+                : ArcadeAlphaAppearance.ArcOpacity;
+            tint.a *= opacity * (group?.ShadowOpacity ?? 1f);
+            return tint;
+        }
+
+        internal Color GetArcTapShadowTint(Chart.ArcTimingGroup group)
+        {
+            if (group?.ShadowBlockArea == true) return Color.clear;
+            bool dark = darkShadow;
+            if (group != null && group.ShadowSide >= 0 && !group.IgnoreShadowSideColor)
+                dark = group.ShadowSide == 1 || group.ShadowSide == 4;
+            Color tint = dark ? Color.white : Color.black;
+            tint.a = (dark ? 70f : 100f) / 255f * (group?.ShadowOpacity ?? 1f);
+            return tint;
+        }
+
         public void SetThemeSideSkin(AdeSkinHost.ThemeSideData themeSideData, Side side = Side.Light)
 		{
             darkShadow = side == Side.Conflict || (int)side == 4;

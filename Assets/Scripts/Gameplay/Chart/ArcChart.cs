@@ -805,25 +805,34 @@ namespace Arcade.Gameplay.Chart
 		public ArcTimingGroup TimingGroup { get => Arc.TimingGroup; }
 
 		public bool IsConvertedVariousSizedArctap = false;
-        // Kept so the chart saves unchanged; drawing still uses the default size.
         public float Width = 1;
         public bool IsMine;
 
 		// ArcNoteRenderer draws the model and shadow from these values, as in AffdataPlay.
-		private float rootZ;
-		internal Matrix4x4 GetParentMatrix(Matrix4x4 layer) => layer * Matrix4x4.Translate(new Vector3(0, 0, rootZ));
+        private float ParentZ => Arc == null || !ArcTimingManager.Instance ? 0
+            : -ArcTimingManager.Instance.CalculatePositionByTiming(Arc.Timing, TimingGroup) / 1000f;
+        internal Vector2 HitEffectPosition => new Vector2(layerPosition.x, layerPosition.y + .5f);
 		internal Matrix4x4 ModelMatrix
 		{
 			get
 			{
 				Vector3 centre = Arc.IsSfx ? NoteMeshDefinitions.SfxArcTapCenter : NoteMeshDefinitions.ArcTapCenter;
-				Vector3 position = localPosition + Vector3.up * (centre.y - NoteMeshDefinitions.ArcTapAnchorYOffset);
-				return Matrix4x4.TRS(position, Quaternion.identity, new Vector3(localScale * BaseModelScale.x, BaseModelScale.y, BaseModelScale.z));
+                float offset = centre.y - NoteMeshDefinitions.ArcTapAnchorYOffset;
+                Vector3 position = layerPosition;
+                position.x -= rotationSin * offset;
+                position.y += rotationCos * offset;
+                Vector3 scale = BaseModelScale;
+                scale.x *= localScale;
+                var matrix = Matrix4x4.Scale(scale);
+                matrix.m00 = rotationCos * scale.x;
+                matrix.m10 = rotationSin * scale.x;
+                matrix.m01 = -rotationSin * scale.y;
+                matrix.m11 = rotationCos * scale.y;
+                matrix.SetColumn(3, new Vector4(position.x, position.y, position.z, 1));
+                return matrix;
 			}
 		}
-		internal Color ShadowColor => ArcSkinManager.Instance.IsDarkSide
-			? new Color(1, 1, 1, currentAlpha * (70f / 255f))
-			: new Color(0, 0, 0, currentAlpha * (100f / 255f));
+        internal Color ShadowColor => ArcSkinManager.Instance.GetArcTapShadowTint(TimingGroup);
 
 		public override void Destroy()
 		{
@@ -858,24 +867,17 @@ namespace Arcade.Gameplay.Chart
         }
 
 		public void UpdatePosition()
+        {
+            UpdatePosition(ArcTimingManager.Instance.CalculatePositionByTiming(Timing, Arc.TimingGroup) / 1000f);
+        }
+
+        internal void UpdatePosition(float forwardDistance)
 		{
-			ArcTimingManager timingManager = ArcTimingManager.Instance;
-			float t = 1f * (Timing - Arc.Timing) / (Arc.EndTiming - Arc.Timing);
-			Vector3 parentLocalPosition = new Vector3(0, 0, -timingManager.CalculatePositionByTiming(Arc.Timing, Arc.TimingGroup) / 1000f);
-			Vector3 baseLocalPosition = new Vector3();
-			if (IsConvertedVariousSizedArctap)
-			{
-				baseLocalPosition = new Vector3(ArcAlgorithm.ArcXToWorld((Arc.XStart + Arc.XEnd) / 2f), ArcAlgorithm.ArcYToWorld(Arc.YStart) - 0.5f, 0);
-			}
-			else
-			{
-				baseLocalPosition = new Vector3(ArcAlgorithm.ArcXToWorld(ArcAlgorithm.X(Arc.XStart, Arc.XEnd, t, Arc.CurveType)),
-										ArcAlgorithm.ArcYToWorld(ArcAlgorithm.Y(Arc.YStart, Arc.YEnd, t, Arc.CurveType)) - 0.5f, 0);
-			}
-			Vector3 offsetLocalPosition = -timingManager.CalculatePositionByTiming(Timing, Arc.TimingGroup) / 1000f * this.FallDirection();
-			Vector3 additionalLocalPosition = new Vector3(0, 0, -0.6f);
-			rootZ = parentLocalPosition.z;
-            LocalPosition = baseLocalPosition + offsetLocalPosition - parentLocalPosition + additionalLocalPosition;
+            var group = TimingGroup;
+            Vector3 direction = group == null || (group.AngleX == 0 && group.AngleY == 0)
+                ? Vector3.forward : this.FallDirection();
+            layerPosition = (Vector3)GetConnectionPosition() - forwardDistance * direction;
+            layerPosition.z += NoteMeshDefinitions.ArcTapCenter.z;
 		}
 
 		public void UpdateScale()
@@ -920,7 +922,7 @@ namespace Arcade.Gameplay.Chart
             foreach (var tap in ArcTapNoteManager.Instance.GetConnectionCandidates(Timing))
             {
                 if (Mathf.Abs(tap.Timing - Timing) > 1 || tap.NoInput() || tap.IsMine) continue;
-                connectedTaps.Add(tap);
+                (connectedTaps ??= new HashSet<ArcTap>()).Add(tap);
                 tap.ConnectedArcTaps.Add(this);
             }
         }
@@ -929,18 +931,19 @@ namespace Arcade.Gameplay.Chart
         {
             if (IsConvertedVariousSizedArctap)
                 return new Vector2(ArcAlgorithm.ArcXToWorld((Arc.XStart + Arc.XEnd) / 2f), ArcAlgorithm.ArcYToWorld(Arc.YStart) - 0.5f);
-            float progress = (Timing - Arc.Timing) / (float)(Arc.EndTiming - Arc.Timing);
+            float progress = Arc.EndTiming == Arc.Timing ? 0 : (Timing - Arc.Timing) / (float)(Arc.EndTiming - Arc.Timing);
             return new Vector2(ArcAlgorithm.ArcXToWorld(ArcAlgorithm.X(Arc.XStart, Arc.XEnd, progress, Arc.CurveType)),
                 ArcAlgorithm.ArcYToWorld(ArcAlgorithm.Y(Arc.YStart, Arc.YEnd, progress, Arc.CurveType)) - 0.5f);
         }
 
         internal void ForgetConnection(ArcTap tap)
         {
-            connectedTaps.Remove(tap);
+            connectedTaps?.Remove(tap);
         }
 
         public void RemoveArcTapConnection()
         {
+            if (connectedTaps == null) return;
             foreach (var tap in connectedTaps) tap.ConnectedArcTaps.Remove(this);
             connectedTaps.Clear();
         }
@@ -948,11 +951,7 @@ namespace Arcade.Gameplay.Chart
 		public void Relocate()
 		{
 			ArcScoreManager.Invalidate();
-			ArcTimingManager timingManager = ArcTimingManager.Instance;
-			float t = 1f * (Timing - Arc.Timing) / (Arc.EndTiming - Arc.Timing);
-			LocalPosition = new Vector3(ArcAlgorithm.ArcXToWorld(ArcAlgorithm.X(Arc.XStart, Arc.XEnd, t, Arc.CurveType)),
-									  ArcAlgorithm.ArcYToWorld(ArcAlgorithm.Y(Arc.YStart, Arc.YEnd, t, Arc.CurveType)) - 0.5f,
-									  -timingManager.CalculatePositionByTimingAndStart(Arc.Timing, Timing, Arc.TimingGroup) / 1000f - 0.6f);
+            UpdatePosition();
             UpdateScale();
 			SetupArcTapConnection();
 		}
@@ -970,19 +969,21 @@ namespace Arcade.Gameplay.Chart
 		}
 		public Vector3 LocalPosition
 		{
-			get => localPosition;
-			set => localPosition = value;
+            get => layerPosition - Vector3.forward * ParentZ;
+            set => layerPosition = value + Vector3.forward * ParentZ;
 		}
 
         private float shadowDepthScale = 1f;
 
         internal Matrix4x4 GetShadowMatrix(Bounds bounds, Quaternion rotation)
         {
-            float xScale = localScale * NoteMeshDefinitions.ArcTapShadowWidth / bounds.size.x;
+            float width = IsConvertedVariousSizedArctap ? localScale : Mathf.Abs(Width);
+            float projectedWidth = .141f + (width - .141f) * Mathf.Abs(rotationCos);
+            float xScale = projectedWidth * NoteMeshDefinitions.ArcTapShadowWidth / bounds.size.x;
             float yScale = NoteMeshDefinitions.ArcTapShadowDepth * shadowDepthScale / bounds.size.y;
-            Vector3 p = localPosition;
+            Vector3 p = layerPosition;
             p.x -= bounds.center.x * xScale;
-            p.y = NoteMeshDefinitions.ArcTapShadowHeight;
+            p.y = 0;
             // Sprite local Y becomes world +Z. Keep its near edge at the ArcTap timing,
             // extending the far edge as speed changes instead of stretching around the centre.
             p.z -= NoteMeshDefinitions.ArcTapCenter.z + bounds.max.y * yScale;
@@ -1005,9 +1006,15 @@ namespace Arcade.Gameplay.Chart
 			set => selected = value;
 		}
 
-        private Vector3 localPosition;
+        private Vector3 layerPosition;
         private float localScale = 1;
-        private readonly HashSet<ArcTap> connectedTaps = new HashSet<ArcTap>();
+        private float rotationSin, rotationCos = 1;
+        internal void SetZRotation(float angle)
+        {
+            rotationSin = Mathf.Sin(angle * Mathf.Deg2Rad);
+            rotationCos = Mathf.Cos(angle * Mathf.Deg2Rad);
+        }
+        private HashSet<ArcTap> connectedTaps;
 		private bool selected;
 		private Color currentTintColor = Color.white;
 		private float currentAlpha = 1f;
@@ -1227,12 +1234,7 @@ namespace Arcade.Gameplay.Chart
 			{
 				throw new ArgumentOutOfRangeException("ArcTap 时间不在 Arc 范围内");
 			}
-			ArcTimingManager timingManager = ArcTimingManager.Instance;
 			arctap.Instantiate(this);
-			float t = 1f * (arctap.Timing - Timing) / (EndTiming - Timing);
-			arctap.LocalPosition = new Vector3(ArcAlgorithm.ArcXToWorld(ArcAlgorithm.X(XStart, XEnd, t, CurveType)),
-									  ArcAlgorithm.ArcYToWorld(ArcAlgorithm.Y(YStart, YEnd, t, CurveType)) - 0.5f,
-									  -timingManager.CalculatePositionByTimingAndStart(Timing, arctap.Timing, TimingGroup) / 1000f - 0.6f);
 			ArcTaps.Add(arctap);
 		}
 		public void RemoveArcTap(ArcArcTap arctap)
@@ -1431,6 +1433,11 @@ namespace Arcade.Gameplay.Chart
 			}
 		}
 		public bool NoClip = false;
+        internal bool NoShadow, IgnoreShadowSideColor;
+        private bool blockAreaShadow;
+        internal bool ShadowBlockArea => NoInput && blockAreaShadow;
+        internal int ShadowSide = -1;
+        internal float ShadowOpacity = 1;
 		public bool FadingHolds = false;
         public Color32 TraceColor;
         public bool UseTraceColor;
@@ -1449,6 +1456,9 @@ namespace Arcade.Gameplay.Chart
 			FadingHolds = false;
 			AngleX = AngleY = 0;
 			NoClip = false;
+            NoShadow = blockAreaShadow = IgnoreShadowSideColor = false;
+            ShadowSide = -1;
+            ShadowOpacity = 1;
             TraceColor = new Color32(0, 0, 0, 0);
             UseTraceColor = false;
             TraceBodyGold = false;
@@ -1456,6 +1466,24 @@ namespace Arcade.Gameplay.Chart
 			var attributeList = attributes.Split('_');
 			foreach (var attribute in attributeList)
 			{
+                switch (attribute)
+                {
+                    case "noshadow": NoShadow = true; continue;
+                    case "blockarea": blockAreaShadow = true; continue;
+                    case "ignorecoloroverride": IgnoreShadowSideColor = true; continue;
+                }
+                if (attribute.StartsWith("side", StringComparison.Ordinal)
+                    && int.TryParse(attribute.Substring(4), out int side))
+                {
+                    ShadowSide = side >= 0 && side <= 4 ? side : -1;
+                    continue;
+                }
+                if (attribute.StartsWith("opacity", StringComparison.Ordinal)
+                    && int.TryParse(attribute.Substring(7), out int opacity))
+                {
+                    ShadowOpacity = opacity / 255f;
+                    continue;
+                }
                 // Match Alpha's ordered attributes and legacy gold-trace fallback.
                 if (attribute.StartsWith("tracecol", StringComparison.Ordinal))
                 {

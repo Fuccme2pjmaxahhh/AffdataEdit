@@ -89,7 +89,6 @@ namespace Arcade.Gameplay
                 segment.To = endPos > 100 ? farClip : 1;
                 segment.Enable = !carrier && (noClip || !segment.TraceHidden)
                     && Mathf.Min(pos, endPos) <= 100 && Mathf.Max(pos, endPos) >= -100;
-                segment.DrawShadow = velocity > 0;
             }
 
             heightIndicatorEnable = false;
