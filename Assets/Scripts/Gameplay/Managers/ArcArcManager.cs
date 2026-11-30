@@ -45,7 +45,11 @@ namespace Arcade.Gameplay
         // Hit sounds run on their own cursor at SoundChartTiming (ahead of the drawn time by the visual delay).
         private readonly ArcJudgementCursor<ArcArcTap> soundJudgement = new ArcJudgementCursor<ArcArcTap>();
         private readonly List<ArcArcTap> soundCrossedArcTaps = new List<ArcArcTap>();
-        internal void ResetJudgement(int soundStart) { judgement.Reset(); soundJudgement.Reset(soundStart); }
+        internal void ResetJudgement(int? soundStart)
+        {
+            judgement.Reset();
+            if (soundStart.HasValue) soundJudgement.Reset(soundStart.Value);
+        }
         private readonly HashSet<ArcArc> candidateArcs = new HashSet<ArcArc>();
         private readonly Dictionary<int, ArcArc> hiddenEffectOwners = new Dictionary<int, ArcArc>();
 
@@ -123,8 +127,7 @@ namespace Arcade.Gameplay
 			foreach (ArcArc arc in Arcs)
 			{
 				arc.CalculateJudgeTimings();
-                if (arc.arcRenderer != null && arc.arcRenderer.BuiltRenderEndTiming != arc.RenderEndTiming)
-                    arc.arcRenderer.Build();
+                RefreshConnectedGeometry(arc);
 			}
 		}
 
@@ -151,9 +154,36 @@ namespace Arcade.Gameplay
             foreach (var arc in ordered)
             {
                 arc.CalculateJudgeTimings();
-                if (arc.arcRenderer != null && arc.arcRenderer.BuiltRenderEndTiming != arc.RenderEndTiming)
-                    arc.arcRenderer.Build();
+                RefreshConnectedGeometry(arc);
             }
+        }
+
+        private static void RefreshConnectedGeometry(ArcArc arc)
+        {
+            if (arc.arcRenderer != null && (arc.arcRenderer.BuiltRenderEndTiming != arc.RenderEndTiming
+                || (!arc.IsVoid && arc.Timing == arc.EndTiming)))
+                arc.arcRenderer.Build();
+        }
+
+        internal static ArcArc FindShadowSuccessor(ArcArc arc)
+        {
+            var group = arc.ArcGroup;
+            if (group == null) return null;
+            // Groups are timing-sorted. The last matching successor owns a branching slam.
+            int low = 0, high = group.Count;
+            while (low < high)
+            {
+                int mid = low + (high - low) / 2;
+                if ((long)group[mid].Timing < (long)arc.EndTiming + 10) low = mid + 1;
+                else high = mid;
+            }
+            for (int i = low - 1; i >= 0 && group[i] != arc; i--)
+            {
+                var next = group[i];
+                if ((long)next.Timing < (long)arc.EndTiming - 9) break;
+                if (Connected(arc, next)) return next;
+            }
+            return null;
         }
 
         private static bool Connected(ArcArc a, ArcArc b) => a != b
@@ -434,13 +464,13 @@ namespace Arcade.Gameplay
 			{
 				t.Enable = true;
                 t.Alpha = 240f / 255f;
-				t.UpdatePosition();
+				t.UpdatePosition(pos);
 			}
 			else if (pos > 80 && pos <= 90)
 			{
 				t.Enable = true;
 				t.Alpha = ArcadeAlphaAppearance.TapAlpha(pos) * (240f / 255f);
-				t.UpdatePosition();
+				t.UpdatePosition(pos);
 			}
 			else
 			{
@@ -455,7 +485,7 @@ namespace Arcade.Gameplay
 			int currentTiming = ArcGameplayManager.Instance.ChartTiming;
             RefreshArcTaps();
             int soundTiming = ArcGameplayManager.Instance.SoundChartTiming;
-            soundJudgement.Advance(allArcTaps, soundTiming, soundCrossedArcTaps);
+            soundJudgement.AdvanceSound(allArcTaps, soundTiming, soundCrossedArcTaps);
             foreach (var tap in soundCrossedArcTaps)
                 if (!tap.Arc.NoInput() && !tap.Arc.Designant && soundTiming <= tap.Timing + 150 && ArcGameplayManager.Instance.IsPlaying)
                     ArcEffectManager.Instance.PlayArcTapSound(tap.Arc.Effect);
@@ -509,7 +539,7 @@ namespace Arcade.Gameplay
 			if (currentTiming > t.Timing && currentTiming <= t.Timing + 150)
 			{
 				t.Judged = true;
-				if (ArcGameplayManager.Instance.IsPlaying) ArcEffectManager.Instance.PlayTapNoteEffectAt(new Vector2(t.LocalPosition.x, t.LocalPosition.y + 0.5f), true, t.Arc.Effect, false);
+				if (ArcGameplayManager.Instance.IsPlaying) ArcEffectManager.Instance.PlayTapNoteEffectAt(t.HitEffectPosition, true, t.Arc.Effect, false);
 			}
 			else if (currentTiming > t.Timing + 150)
 			{

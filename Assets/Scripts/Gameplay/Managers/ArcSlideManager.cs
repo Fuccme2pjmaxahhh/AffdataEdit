@@ -150,7 +150,7 @@ namespace Arcade.Gameplay
             previousSoundTime = timing;
             previousSoundPlaying = true;
         }
-        private void ResetVisualFeedback()
+        internal void ResetVisualFeedback()
         {
             previousTime = int.MinValue;
             grid?.ResetState(); floorGrid?.ResetState(); highGrid?.ResetState();

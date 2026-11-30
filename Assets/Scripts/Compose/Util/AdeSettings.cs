@@ -96,6 +96,11 @@ namespace Arcade.Compose
                     AdeStorageMigration.MoveDirectory(Path.Combine(charts, "Remote"), AdeStorage.CloudChartsFolder);
                 }
                 file.Load();
+                if (AdeStorage.LocalOnly)
+                {
+                    canSave = true;
+                    return;
+                }
                 AdeStorage.PrepareAccountFolder();
                 account = new AdeSettingsFile(AdeStorage.AccountPath);
                 account.Load();

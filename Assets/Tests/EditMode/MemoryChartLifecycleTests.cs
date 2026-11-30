@@ -123,6 +123,51 @@ public class MemoryChartLifecycleTests
         Assert.That(mesh == null, Is.True);
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void GeometryRefreshCannotReplayPointSoundAtStationaryPlayhead(bool sky)
+    {
+        var game = Inactive<ArcGameplayManager>(); Singleton(game);
+        Singleton(Inactive<ArcAudioManager>());
+        Singleton(Inactive<ArcEffectManager>());
+        var taps = Inactive<ArcTapNoteManager>(); Singleton(taps);
+        var arcs = Inactive<ArcArcManager>(); Singleton(arcs);
+        var host = new ArcArc { Timing = 9000, EndTiming = 9300, LineType = ArcLineType.TrueIsVoid, Effect = "none", Judged = true };
+        arcs.Arcs.Add(host);
+        foreach (int time in new[] { 9221, 9230 })
+        {
+            taps.Taps.Add(new ArcTap { Timing = time, Judged = true });
+            host.ArcTaps.Add(new ArcArcTap { Arc = host, Timing = time, Judged = true });
+        }
+        int Crossed()
+        {
+            if (sky) { Call(arcs, "JudgeArcs"); return ((IList)Get(arcs, "soundCrossedArcTaps")).Count; }
+            Call(taps, "JudgeTapNotes"); return ((IList)Get(taps, "soundCrossedTaps")).Count;
+        }
+        Set(game, "audioTiming", 9.222f);
+        game.IsPlaying = true;
+        Assert.AreEqual(1, Crossed());
+        var preview = new ArcArc { Timing = 9222, EndTiming = 9300 };
+        for (int i = 0; i < 4; i++)
+        {
+            preview.Rebuild();
+            Assert.AreEqual(0, Crossed(), "Editing cannot replay the preceding note.");
+        }
+        Set(game, "audioTiming", 9.231f);
+        game.ResetJudge();
+        Assert.AreEqual(1, Crossed(), "A visual reset must preserve the next real crossing.");
+        game.ChartTiming = 9210;
+        game.ResetJudge();
+        Assert.AreEqual(0, Crossed());
+        Set(game, "audioTiming", 9.222f);
+        Assert.AreEqual(1, Crossed(), "Seeking back allows a new pass.");
+
+        game.Stop();
+        game.Play();
+        Set(game, "audioTiming", 9.222f);
+        Assert.AreEqual(1, Crossed(), "Restarting after Stop allows a new pass.");
+    }
+
     [TestCase(1f, .25f)]
     [TestCase(.25f, 1f)]
     [TestCase(.75f, .5f)]
@@ -145,6 +190,40 @@ public class MemoryChartLifecycleTests
         Assert.That((bool)Call(manager, "CrossedSoundHead", oldSound + 4, newSound + 5, true), Is.False);
         manager.ResetFeedback(); // explicit seek/rebuild starts a fresh cursor and stays silent
         Assert.That((bool)Call(manager, "CrossedSoundHead", newSound + 6, newSound + 10, true), Is.False);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ReleasingHeldPlaybackWhileDraggingStillPauses(bool rollback)
+    {
+        var game = Inactive<ArcGameplayManager>(); Singleton(game);
+        Singleton(Inactive<ArcAudioManager>());
+        var compose = Inactive<ArcadeComposeManager>(); Singleton(compose);
+        compose.GameplayManager = game;
+        compose.IsEditorMode = true;
+        var input = Inactive<AdeInputManager>(); Singleton(input);
+        input.EventSystem = Inactive<UnityEngine.EventSystems.EventSystem>();
+        input.Controls = new AdeInputControl();
+        var drag = Inactive<Arcade.Compose.Editing.AdeDragEdit>(); Singleton(drag);
+        Set(drag, "<IsDragging>k__BackingField", true);
+        Set(compose, rollback ? "previewing" : "advancing", true);
+        Set(compose, "playShotTiming", 9000);
+        Set(game, "audioTiming", 9.222f);
+        game.IsPlaying = true;
+        var mouse = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Mouse>();
+        try
+        {
+            Call(compose, "Update");
+            Assert.IsFalse(game.IsPlaying);
+            Assert.IsTrue(drag.IsDragging);
+            Assert.AreEqual(rollback ? 9000 : 9222, game.AudioTiming);
+        }
+        finally
+        {
+            UnityEngine.InputSystem.InputSystem.RemoveDevice(mouse);
+            Object.DestroyImmediate(input.Controls.asset);
+            input.Controls = null;
+        }
     }
 
     private sealed class CountCommand : ICommand

@@ -59,6 +59,7 @@ namespace Arcade.Compose.Feature
 			obs.Disconnected += this.OnDisconnect;
 			obs.RecordStateChanged += this.OnRecordStateChanged;
 			LoadPreferences();
+			if (AdeStorage.LocalOnly) preference.ip = "127.0.0.1";
 			UpdatePreferencesInput();
 			ObsServerIpInput.onEndEdit.AddListener(OnOBSServerIpChange);
 			ObsServerPortInput.onEndEdit.AddListener(OnOBSServerPortChange);
@@ -120,7 +121,7 @@ namespace Arcade.Compose.Feature
 
 		public void OpenOBSWebsite()
 		{
-			Application.OpenURL("https://obsproject.com/");
+			if (!AdeStorage.LocalOnly) Application.OpenURL("https://obsproject.com/");
 		}
 
 		public void OnOBSServerIpChange(string text)
@@ -157,7 +158,7 @@ namespace Arcade.Compose.Feature
 			}
 			else
 			{
-				ObsServerIpInput.interactable = true;
+				ObsServerIpInput.interactable = !AdeStorage.LocalOnly;
 				ObsServerPortInput.interactable = true;
 				ObsServerPasswordInput.interactable = preference.usePassword;
 				ObsServerUsePasswordToggle.interactable = true;
@@ -260,7 +261,7 @@ namespace Arcade.Compose.Feature
 			{
 				UriBuilder uriBuilder = new UriBuilder();
 				uriBuilder.Scheme = "ws";
-				uriBuilder.Host = preference.ip;
+				uriBuilder.Host = AdeStorage.LocalOnly ? "127.0.0.1" : preference.ip;
 				uriBuilder.Port = preference.port;
 				obs.ConnectAsync(uriBuilder.ToString(), preference.usePassword ? preference.password : null);
 			}
