@@ -357,6 +357,7 @@ namespace Arcade.Gameplay
 			ArcAudioManager.Instance.Pause();
 			ArcAudioManager.Instance.Timing = 0;
 			IsPlaying = false;
+			ResetJudge();
 		}
 
 

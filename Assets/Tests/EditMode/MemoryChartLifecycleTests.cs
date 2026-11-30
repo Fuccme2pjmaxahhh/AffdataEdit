@@ -161,6 +161,11 @@ public class MemoryChartLifecycleTests
         Assert.AreEqual(0, Crossed());
         Set(game, "audioTiming", 9.222f);
         Assert.AreEqual(1, Crossed(), "Seeking back allows a new pass.");
+
+        game.Stop();
+        game.Play();
+        Set(game, "audioTiming", 9.222f);
+        Assert.AreEqual(1, Crossed(), "Restarting after Stop allows a new pass.");
     }
 
     [TestCase(1f, .25f)]

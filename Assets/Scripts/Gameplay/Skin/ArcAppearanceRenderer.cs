@@ -119,12 +119,13 @@ namespace Arcade.Gameplay
             loadingGroup?.Add(key);
             if (!images.TryGetValue(key, out var entry))
             {
+                byte[] bytes = File.ReadAllBytes(file);
                 var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false, image.Linear)
                 {
                     name = Path.GetFileNameWithoutExtension(file),
                     wrapMode = image.Repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp
                 };
-                if (!ImageConversion.LoadImage(texture, File.ReadAllBytes(file), true)) { Destroy(texture); throw new IOException("Cannot decode appearance image: " + file); }
+                if (!ImageConversion.LoadImage(texture, bytes, true)) { Destroy(texture); throw new IOException("Cannot decode appearance image: " + file); }
                 var sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), pivot, pixelsPerUnit, 0, SpriteMeshType.FullRect);
                 images.Add(key, entry = new LoadedImage { Sprite = sprite, Texture = texture });
             }
@@ -171,6 +172,17 @@ namespace Arcade.Gameplay
             diamondConfig = null;
             foreach (var item in ArcAppearanceCatalog.DiamondItems) if (item.Id == id) { diamondConfig = item; break; }
             if (diamondConfig == null || id == "none") { if (diamond) diamond.enabled = false; return; }
+            var image = diamondConfig.FilePath == null ? ArcAppearanceCatalog.Loaded.BaseDiamond :
+                new ArcAppearanceCatalog.ImageAsset { File = Path.Combine("Diamonds", diamondConfig.FilePath) };
+            Sprite sprite;
+            try { sprite = Load(image); }
+            catch (Exception error) when (diamondConfig.FilePath != null &&
+                (error is IOException || error is UnauthorizedAccessException))
+            {
+                Debug.LogWarning("Cannot load diamond decoration " + diamondConfig.Id + ": " + error.Message);
+                if (diamond) diamond.enabled = false;
+                return;
+            }
             if (!diamond)
             {
                 diamondNode = new GameObject("Appearance diamond", typeof(RectTransform)).GetComponent<RectTransform>();
@@ -182,9 +194,7 @@ namespace Arcade.Gameplay
                 diamondMaterial = new Material(Resources.Load<Shader>("AffdataEdit/AppearanceDiamond"));
                 diamond.material = diamondMaterial;
             }
-            var image = diamondConfig.FilePath == null ? ArcAppearanceCatalog.Loaded.BaseDiamond :
-                new ArcAppearanceCatalog.ImageAsset { File = Path.Combine("Diamonds", diamondConfig.FilePath) };
-            diamond.sprite = Load(image);
+            diamond.sprite = sprite;
             diamond.enabled = true;
             diamond.rectTransform.pivot = new Vector2(.5f, diamondConfig.PivotY);
             Vector2 anchor = diamondConfig.AnchorSettings.AnchorType == 0 ? new Vector2(.5f, 1) : new Vector2(.5f, .5f);

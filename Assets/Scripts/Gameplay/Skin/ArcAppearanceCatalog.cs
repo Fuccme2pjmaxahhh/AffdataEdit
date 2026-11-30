@@ -109,6 +109,8 @@ namespace Arcade.Gameplay
                     if (file.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || Path.GetFileName(file) != file ||
                         !File.Exists(Path.Combine(folder, file)) || !ids.Add(item.Id)) continue;
                     item.FilePath = file;
+                    item.AnchorSettings ??= new Anchor();
+                    item.BlendFactorSettings ??= new Blend();
                     item.Name = item.Id;
                     diamonds.Add(item);
                 }
