@@ -14,6 +14,13 @@ namespace Arcade.Gameplay.Chart
         private int earliestTiming = int.MinValue;
         public void Reset(int start = int.MinValue) { earliestTiming = start; next = 0; }
         public void Clear() { ordered = Array.Empty<T>(); source = null; version = -1; Reset(); }
+        // Sound is consumed by time. Rebuilding geometry may replace an ArcTap object
+        // at the same millisecond; it must not replay a head the music already passed.
+        public void AdvanceSound(IReadOnlyList<T> notes, int timing, List<T> crossed)
+        {
+            Advance(notes, timing, crossed);
+            earliestTiming = Math.Max(earliestTiming, timing);
+        }
         public void Advance(IReadOnlyList<T> notes, int timing, List<T> crossed)
         {
             if (!ReferenceEquals(source, notes) || version != ArcEvent.RenderIndexVersion || ordered.Length != notes.Count)

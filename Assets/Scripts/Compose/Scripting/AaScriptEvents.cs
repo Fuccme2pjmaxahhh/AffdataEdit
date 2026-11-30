@@ -265,6 +265,8 @@ namespace Arcade.Compose.Scripting.Aa
 
         public bool IsScaledArcTap => Value.IsVariousSizedArctap;
 
+        public void SetScaledArcTapZRotation(float angle) => live.ConvertedVariousSizedArctap?.SetZRotation(angle);
+
         public bool RenderHead => live.RenderHead;
 
         public bool RenderHeightIndicator
@@ -323,6 +325,8 @@ namespace Arcade.Compose.Scripting.Aa
         }
 
         public LuaArcNote ParentArc => live.Arc == null ? null : new LuaArcNote(live.Arc);
+
+        public void SetZRotation(float angle) => live.SetZRotation(angle);
 
         public float Width
         {

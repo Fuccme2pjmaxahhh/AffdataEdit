@@ -30,6 +30,7 @@ namespace Arcade.Gameplay
         private SpriteRenderer normalTapShadow, sfxTapShadow;
         private int normalTapSubmeshes, sfxTapSubmeshes;
         private Matrix4x4 arcLayerMatrix;
+        private bool arcLayerIsIdentity;
         private void PrepareStyles()
         {
             spriteStyles.Clear(); materialStyles.Clear(); spriteGeometry.Clear();
@@ -39,6 +40,15 @@ namespace Arcade.Gameplay
             normalTapSubmeshes = ArcNoteMeshes.Cube.subMeshCount;
             sfxTapSubmeshes = ArcNoteMeshes.Sfx.subMeshCount;
             arcLayerMatrix = manager.ArcLayer.localToWorldMatrix;
+            arcLayerIsIdentity = arcLayerMatrix.Equals(Matrix4x4.identity);
+        }
+
+        internal Matrix4x4 SegmentToWorld(in Matrix4x4 parent, Matrix4x4 segment)
+        {
+            // The standard ArcLayer contributes only the Arc's scrolling Z translation.
+            if (!arcLayerIsIdentity) return parent * segment;
+            segment.m23 += parent.m23;
+            return segment;
         }
         private SpriteStyle GetStyle(SpriteRenderer style)
         {

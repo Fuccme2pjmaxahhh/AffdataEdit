@@ -9,10 +9,13 @@ namespace Arcade.Gameplay
 {
     public sealed partial class ArcNoteRenderer
     {
+        private enum ArcSortGroup : byte { Default, Body, TapShadow }
+
         private struct SortKey
         {
             public int Index, LayerValue, Order, Queue, ArcKey;
-            public bool ArcFace, Culled, DistanceOrdered;
+            public ArcSortGroup ArcGroup;
+            public bool Culled, DistanceOrdered;
             public float Distance, PrimaryDistance;
         }
         private SortKey[] sortKeys = Array.Empty<SortKey>();
@@ -63,8 +66,8 @@ namespace Arcade.Gameplay
                 if (a.Culled != b.Culled) return a.Culled ? 1 : -1;
                 if (a.LayerValue != b.LayerValue) return a.LayerValue < b.LayerValue ? -1 : 1;
                 // Keep Arc faces together and preserve Play's face order.
-                if (a.ArcFace != b.ArcFace) return a.ArcFace ? 1 : -1;
-                if (a.ArcFace)
+                if (a.ArcGroup != b.ArcGroup) return (int)a.ArcGroup - (int)b.ArcGroup;
+                if (a.ArcGroup == ArcSortGroup.Body)
                 {
                     int faceOrder = ArcRenderOrder.Compare(a.Order, a.ArcKey, b.Order, b.ArcKey);
                     if (faceOrder != 0) return faceOrder;

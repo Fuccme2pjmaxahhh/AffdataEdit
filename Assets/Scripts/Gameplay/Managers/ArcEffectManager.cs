@@ -287,7 +287,7 @@ namespace Arcade.Gameplay
 		{
 			if (SpecialEffectAudios.ContainsKey(arcTapEffect))
 			{
-				BassAudio.PlayOneShot(SpecialEffectAudios[arcTapEffect], true);
+				BassAudio.PlayOneShot(SpecialEffectAudios[arcTapEffect], BassAudio.Bus.ChartSfx);
 			}
 			else
 			{

@@ -10,7 +10,8 @@ namespace Arcade.Compose
     {
         private RectTransform contextEditorRoot, contextItemRows;
         private ContextMenuState contextState;
-        private bool contextVertical;
+        private TMP_Dropdown contextItemStyle;
+        private bool EditingVerticalItems => contextItemStyle.value == 1;
         private readonly List<Image> contextChecks = new List<Image>();
         private readonly List<Button> contextOrderButtons = new List<Button>();
         private Button contextReset;
@@ -23,12 +24,8 @@ namespace Arcade.Compose
             layout.childControlWidth = layout.childControlHeight = true;
             layout.childForceExpandWidth = true;
             layout.childForceExpandHeight = false;
-            contextVertical = ArcadeComposeManager.Instance.ArcadePreference.VerticalContextMenu;
-            ContextDropdown("配置样式", new List<string> { "Legacy", "NEW" }, contextVertical ? 1 : 0, value =>
-            {
-                contextVertical = value == 1;
-                RebuildContextMenuRows();
-            });
+            contextItemStyle = ContextDropdown("要编辑的项目列表", new List<string> { "Legacy（环形）", "NEW（竖排）" },
+                ArcadeComposeManager.Instance.ArcadePreference.VerticalContextMenu ? 1 : 0, _ => RebuildContextMenuRows());
             ContextDropdown("菜单状态", new List<string> { "点立得", "无点立得", "无点立得 · 已选中", "点立得 · 已选中" }, 0, value =>
             {
                 contextState = (ContextMenuState)value;
@@ -37,7 +34,7 @@ namespace Arcade.Compose
             var hint = Rect("Hint", contextEditorRoot, typeof(TextMeshProUGUI));
             var text = hint.GetComponent<TMP_Text>();
             AdeEditorText.Configure(text, AdeEditorText.CaptionSize);
-            text.text = "勾选显示项目，用上移／下移调整顺序。Legacy 列表按顺时针排列（超过四项从左侧开始，四项及以下从右侧开始）；NEW 从上到下排列。两种样式分别保存顺序。奇数菜单不留空槽。";
+            text.text = "关闭新菜单后，按住右键打开环形菜单，松开选取。这里可勾选项目、上移或下移，两套菜单分别保存顺序。环形按顺时针排列，不留空槽，四项及以下从右侧开始，超过四项从左侧开始。竖排从上到下排列。";
             text.textWrappingMode = TextWrappingModes.Normal;
             text.raycastTarget = false;
             contextItemRows = Rect("Items", contextEditorRoot, typeof(VerticalLayoutGroup));
@@ -56,7 +53,7 @@ namespace Arcade.Compose
             RebuildContextMenuRows();
         }
 
-        private void ContextDropdown(string title, List<string> options, int value, UnityEngine.Events.UnityAction<int> changed)
+        private TMP_Dropdown ContextDropdown(string title, List<string> options, int value, UnityEngine.Events.UnityAction<int> changed)
         {
             var template = ArcadeComposeManager.Instance.ResolutionDropdown.GetComponentInParent<HorizontalLayoutGroup>(true).transform;
             var row = AdeUiKit.CloneRow(template, contextEditorRoot, title);
@@ -69,6 +66,7 @@ namespace Arcade.Compose
             dropdown.SetValueWithoutNotify(value);
             dropdown.onValueChanged.AddListener(changed);
             ArrangeRow(row.transform, Page.ContextMenu);
+            return dropdown;
         }
 
         private void RebuildContextMenuRows()
@@ -82,7 +80,7 @@ namespace Arcade.Compose
             }
             var manager = AdeMarkingMenuManager.Instance;
             var options = manager.Customization.For(contextState);
-            var choices = manager.GetMenuChoices(contextState, contextVertical);
+            var choices = manager.GetMenuChoices(contextState, EditingVerticalItems);
             var template = ArcadeComposeManager.Instance.PlaybackSyncToggle.GetComponentInParent<HorizontalLayoutGroup>(true).transform;
             for (int i = 0; i < choices.Count; i++)
             {
@@ -126,12 +124,12 @@ namespace Arcade.Compose
         private void MoveContextItem(int index, int delta)
         {
             var manager = AdeMarkingMenuManager.Instance;
-            var order = manager.GetMenuChoices(contextState, contextVertical).Select(c => c.Id).ToList();
+            var order = manager.GetMenuChoices(contextState, EditingVerticalItems).Select(c => c.Id).ToList();
             string id = order[index];
             order.RemoveAt(index);
             order.Insert(index + delta, id);
             var options = manager.Customization.For(contextState);
-            if (contextVertical) options.VerticalOrder = order;
+            if (EditingVerticalItems) options.VerticalOrder = order;
             else options.CircularOrder = order;
             ArcadeComposeManager.Instance.SavePreferences();
             RebuildContextMenuRows();

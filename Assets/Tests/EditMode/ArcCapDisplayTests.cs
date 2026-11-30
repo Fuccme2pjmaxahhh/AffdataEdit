@@ -189,7 +189,7 @@ public class ArcCapDisplayTests
         {
             Type type = VisualType.Assembly.GetType("Arcade.Gameplay.ArcSegmentData");
             object segment = Activator.CreateInstance(type, true);
-            type.GetMethod("BuildSegment").Invoke(segment, new object[] { from, to, .9f, 1000f, 2000f, 0f, 0f });
+            type.GetMethod("BuildSegment").Invoke(segment, new object[] { from, to, .9f, 1000f, 2000f, 0f });
             ((IList)VisualType.GetField("segments", Fields).GetValue(visual)).Add(segment);
         }
         private static void SetInstance(Type type, object value) => type.GetProperty("Instance").SetValue(null, value);

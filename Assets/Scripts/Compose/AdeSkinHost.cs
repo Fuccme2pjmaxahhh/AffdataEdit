@@ -778,6 +778,13 @@ namespace Arcade.Compose
 					// Discovery is metadata-only: a folder can contain hundreds of full-size images.
 					result.Add(id, new Labelled<Sprite> { label = filepath });
 			}
+			foreach (string filepath in Directory.GetFiles(folder, "*.png"))
+			{
+				string id = Path.GetFileNameWithoutExtension(filepath);
+				// Keep the existing JPG selection stable when a PNG shares its name.
+				if (result.ContainsKey(id)) id = Path.GetFileName(filepath);
+				if (!result.ContainsKey(id)) result.Add(id, new Labelled<Sprite> { label = filepath });
+			}
 			return result;
 		}
 
@@ -853,7 +860,7 @@ namespace Arcade.Compose
 			// Full presets share the existing bounded background cache; discovery never decodes images.
 			foreach (var preset in AppearancePresetCatalog.All)
 			{
-				string path = AppearancePresetCatalog.BackgroundPath(preset.Background);
+				string path = AppearancePresetCatalog.BackgroundPath(preset.Background, ExternalBackgroundFolderPath);
 				if (!File.Exists(path) || skinData.BackgroundDatas.ContainsKey(preset.Background)) continue;
 				skinData.BackgroundDatas.Add(preset.Background, new BackgroundData
 				{

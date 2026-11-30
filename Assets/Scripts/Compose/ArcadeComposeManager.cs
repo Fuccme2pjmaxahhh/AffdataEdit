@@ -47,7 +47,7 @@ namespace Arcade.Compose
             if (!ArcColorCycleCustomized && mask == AllArcColors) return DefaultArcColors;
             return mask == 0 ? DefaultArcColors : mask;
         }
-		public float SpectrumOpacity = 0.5f;
+		public float SpectrumOpacity = AdeStorage.LocalOnly ? 0.55f : 0.5f;
 		// Spectrum frequency axis: false = linear (default), true = log (sliding bass lines show as curves).
 		public bool SpectrumLogScale = false;
         // Missing in older preferences => false, preserving the existing dB display.
@@ -57,7 +57,8 @@ namespace Arcade.Compose
 		// Settings category shown when the settings window is opened from the toolbar (last one used).
 		public int LastSettingsPage = 0;
 		public bool KeepContextMenuOpen = true;
-		public bool VerticalContextMenu = true;
+		// New installs start with the Legacy ring menu; saved preferences keep their choice.
+		public bool VerticalContextMenu = false;
 		public ContextMenuCustomization ContextMenuItems = new ContextMenuCustomization();
 		public bool Auto;
 		public int GlobalAudioOffset = 0;
@@ -73,7 +74,7 @@ namespace Arcade.Compose
 	public class SpectrumTuning
 	{
 		// dB mode.
-		public float DbFloor = -60f, DbCeiling = -20f; // absolute part: these dB map to empty..full
+		public float DbFloor = -60f, DbCeiling = AdeStorage.LocalOnly ? -14f : -20f; // absolute part: these dB map to empty..full
 		public float DbBandShare = 50f; // % of each band's own (relative) range, the rest absolute
 		public float DbContrast = 1.5f; // S-curve exponent, 1 = none
 		public float DbGate = -72f; // below this level cells fade out
@@ -327,14 +328,8 @@ namespace Arcade.Compose
 				if (ArcGameplayManager.Instance.Auto) UpdateAutoButton();
 			}
 			CheckScroll();
-			if (AdeDragEdit.Instance && AdeDragEdit.Instance.IsDragging)
-			{
-				previewing = advancing = false;
-				var input = AdeInputManager.Instance;
-				if (!input.CheckHotkeyActionPressed(input.Hotkeys.PlayWhenHolding)
-					&& !input.CheckHotkeyActionPressed(input.Hotkeys.PlayOrPause)) return;
-				// Q changes playback independently; the held middle-button edit stays active.
-			}
+			// A drag can begin during a held preview. Its key release still owns the pause/rollback.
+			bool dragging = AdeDragEdit.Instance && AdeDragEdit.Instance.IsDragging;
 			if (IsEditorMode)
 			{
 				// Space previews with rollback; Shift+Space advances in place; Q toggles playback.
@@ -345,13 +340,13 @@ namespace Arcade.Compose
 					advancing = false;
 					TogglePlayback();
 				}
-				else if (AdeInputManager.Instance.CheckHotkeyActionPressed(hotkeys.AdvanceWhenHolding))
+				else if (!dragging && AdeInputManager.Instance.CheckHotkeyActionPressed(hotkeys.AdvanceWhenHolding))
 				{
 					previewing = false;
 					advancing = true;
 					if (!GameplayManager.IsPlaying) GameplayManager.Play();
 				}
-				else if (AdeInputManager.Instance.CheckHotkeyActionPressed(hotkeys.PreviewWhenHolding))
+				else if (!dragging && AdeInputManager.Instance.CheckHotkeyActionPressed(hotkeys.PreviewWhenHolding))
 				{
 					advancing = false;
 					if (!GameplayManager.IsPlaying) GameplayManager.Play();
@@ -379,7 +374,7 @@ namespace Arcade.Compose
 			if (!IsEditorMode && AdeInputManager.Instance.CheckHotkeyActionPressed(AdeInputManager.Instance.Hotkeys.PlayWhenHolding))
 				TogglePlayback();
 			if (AdeInputManager.Instance.CheckHotkeyActionPressed(AdeInputManager.Instance.Hotkeys.PlayOrPause)
-				|| (!IsEditorMode && AdeInputManager.Instance.CheckHotkeyActionPressed(AdeInputManager.Instance.Hotkeys.PreviewWhenHolding)))
+				|| (!dragging && !IsEditorMode && AdeInputManager.Instance.CheckHotkeyActionPressed(AdeInputManager.Instance.Hotkeys.PreviewWhenHolding)))
 			{
 				OnPauseClicked();
 			}
