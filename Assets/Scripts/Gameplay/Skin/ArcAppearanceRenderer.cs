@@ -182,7 +182,10 @@ namespace Arcade.Gameplay
                 diamondMaterial = new Material(Resources.Load<Shader>("AffdataEdit/AppearanceDiamond"));
                 diamond.material = diamondMaterial;
             }
-            diamond.sprite = Load(ArcAppearanceCatalog.Loaded.BaseDiamond); diamond.enabled = true;
+            var image = diamondConfig.FilePath == null ? ArcAppearanceCatalog.Loaded.BaseDiamond :
+                new ArcAppearanceCatalog.ImageAsset { File = Path.Combine("Diamonds", diamondConfig.FilePath) };
+            diamond.sprite = Load(image);
+            diamond.enabled = true;
             diamond.rectTransform.pivot = new Vector2(.5f, diamondConfig.PivotY);
             Vector2 anchor = diamondConfig.AnchorSettings.AnchorType == 0 ? new Vector2(.5f, 1) : new Vector2(.5f, .5f);
             diamond.rectTransform.anchorMin = diamond.rectTransform.anchorMax = anchor;

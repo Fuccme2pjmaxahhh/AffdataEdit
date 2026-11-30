@@ -45,7 +45,11 @@ namespace Arcade.Gameplay
         // Hit sounds run on their own cursor at SoundChartTiming (ahead of the drawn time by the visual delay).
         private readonly ArcJudgementCursor<ArcArcTap> soundJudgement = new ArcJudgementCursor<ArcArcTap>();
         private readonly List<ArcArcTap> soundCrossedArcTaps = new List<ArcArcTap>();
-        internal void ResetJudgement(int soundStart) { judgement.Reset(); soundJudgement.Reset(soundStart); }
+        internal void ResetJudgement(int? soundStart)
+        {
+            judgement.Reset();
+            if (soundStart.HasValue) soundJudgement.Reset(soundStart.Value);
+        }
         private readonly HashSet<ArcArc> candidateArcs = new HashSet<ArcArc>();
         private readonly Dictionary<int, ArcArc> hiddenEffectOwners = new Dictionary<int, ArcArc>();
 
@@ -455,7 +459,7 @@ namespace Arcade.Gameplay
 			int currentTiming = ArcGameplayManager.Instance.ChartTiming;
             RefreshArcTaps();
             int soundTiming = ArcGameplayManager.Instance.SoundChartTiming;
-            soundJudgement.Advance(allArcTaps, soundTiming, soundCrossedArcTaps);
+            soundJudgement.AdvanceSound(allArcTaps, soundTiming, soundCrossedArcTaps);
             foreach (var tap in soundCrossedArcTaps)
                 if (!tap.Arc.NoInput() && !tap.Arc.Designant && soundTiming <= tap.Timing + 150 && ArcGameplayManager.Instance.IsPlaying)
                     ArcEffectManager.Instance.PlayArcTapSound(tap.Arc.Effect);

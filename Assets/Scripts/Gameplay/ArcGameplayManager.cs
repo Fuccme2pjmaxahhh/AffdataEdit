@@ -242,6 +242,7 @@ namespace Arcade.Gameplay
 		}
 		public void Clean()
 		{
+            BassAudio.StopChartSounds();
             ArcNoteRenderer.Instance?.ReleaseChartMemory();
             ArcAudioManager.Instance.ReleaseVoice();
 			AudioTiming = 0;
@@ -257,40 +258,53 @@ namespace Arcade.Gameplay
 			Length = 0;
 		}
 
+        private uint judgementSeekVersion;
         public void ResetJudge() => ResetJudge(false);
 
         internal void ResetJudge(bool afterScroll)
 		{
-            int soundStart = afterScroll ? SoundChartTiming : int.MinValue;
+            // Editing rebuilds visual judgement, but does not rewind the music.
+            bool resetSound = afterScroll || !IsPlaying || judgementSeekVersion != SeekVersion;
+            judgementSeekVersion = SeekVersion;
+            int soundNow = SoundChartTiming;
+            int? soundStart = resetSound ? soundNow : (int?)null;
             if (ArcTapNoteManager.Instance) ArcTapNoteManager.Instance.ResetJudgement(soundStart);
             if (ArcArcManager.Instance) ArcArcManager.Instance.ResetJudgement(soundStart);
-            if (ArcEffectManager.Instance) ArcEffectManager.Instance.ResetHitSoundDeduplication();
+            if (resetSound && ArcEffectManager.Instance) ArcEffectManager.Instance.ResetHitSoundDeduplication();
             ArcLongNoteEffect.ResetAll();
-			if (ArcSlideManager.Instance) ArcSlideManager.Instance.ResetFeedback();
-            if (afterScroll && ArcSlideManager.Instance) ArcSlideManager.Instance.ResumeSoundFrom(soundStart);
+			if (ArcSlideManager.Instance)
+            {
+                if (resetSound)
+                {
+                    ArcSlideManager.Instance.ResetFeedback();
+                    if (afterScroll || IsPlaying) ArcSlideManager.Instance.ResumeSoundFrom(soundNow);
+                }
+                else ArcSlideManager.Instance.ResetVisualFeedback();
+            }
 			if (Chart != null)
 			{
 				foreach (var t in Chart.Arcs)
 				{
 					foreach (var a in t.ArcTaps) { a.Judged = false; }
-					t.Judged = false; t.Judging = false; t.AudioPlayed = t.Timing < soundStart;
-                    if (afterScroll)
-                    {
-                        t.ShouldPlayAudio = !t.AudioPlayed;
-                        if (t.CreationPreviewSoundTiming.HasValue) t.CreationPreviewSoundTiming = soundStart;
-                    }
+                    ResetLongNote(t);
+                    if (resetSound && t.CreationPreviewSoundTiming.HasValue) t.CreationPreviewSoundTiming = soundNow;
 					if (t.ConvertedVariousSizedArctap != null)
 					{
 						t.ConvertedVariousSizedArctap.Judged = false;
 					}
 				};
-                foreach (var t in Chart.Holds)
-                {
-                    t.Judged = false; t.Judging = false; t.AudioPlayed = t.Timing < soundStart;
-                    if (afterScroll) t.ShouldPlayAudio = !t.AudioPlayed;
-                }
+                foreach (var t in Chart.Holds) ResetLongNote(t);
 				foreach (var t in Chart.Taps) { t.Judged = false; };
 			}
+            void ResetLongNote(ArcLongNote note)
+            {
+                note.Judged = note.Judging = false;
+                if (resetSound || note.Timing > soundNow)
+                {
+                    note.AudioPlayed = note.Timing < soundNow;
+                    note.ShouldPlayAudio = !note.AudioPlayed;
+                }
+            }
 		}
 		public void PlayDelayed()
 		{
@@ -330,12 +344,14 @@ namespace Arcade.Gameplay
 		}
         public void Pause(bool resetJudge)
 		{
+            BassAudio.StopChartSounds();
 			ArcAudioManager.Instance.Pause();
 			IsPlaying = false;
 			if (resetJudge) ResetJudge();
 		}
 		public void Stop()
 		{
+            BassAudio.StopChartSounds();
 			SeekVersion++;
 			audioTiming = 0;
 			ArcAudioManager.Instance.Pause();

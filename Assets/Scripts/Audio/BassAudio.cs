@@ -12,7 +12,12 @@ namespace Arcade.Audio
         // Voice channel -> bus, so bus volume changes reach playing voices.
         private static readonly Dictionary<int, Bus> voices = new Dictionary<int, Bus>();
         private readonly List<int> finished = new List<int>();
-        private static float musicVolume = .7f, effectVolume, guideVolume = 1;
+#if AFFDATA_LOCAL_ONLY
+        internal const float DefaultEffectVolume = .7f, DefaultGuideVolume = 0f;
+#else
+        internal const float DefaultEffectVolume = 0f, DefaultGuideVolume = 1f;
+#endif
+        private static float musicVolume = .7f, effectVolume = DefaultEffectVolume, guideVolume = DefaultGuideVolume;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
@@ -23,20 +28,20 @@ namespace Arcade.Audio
             samples.Clear();
             voices.Clear();
             musicVolume = .7f;
-            effectVolume = 0;
-            guideVolume = 1;
+            effectVolume = DefaultEffectVolume;
+            guideVolume = DefaultGuideVolume;
         }
 
         internal static event System.Action ShuttingDown;
 
-        public enum Bus { Effect, Music, Guide }
+        public enum Bus { Effect, Music, Guide, ChartSfx }
         public static double Clock => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
         // Volumes range 0.0-2.0 like AffdataPlay; BASS amplifies above 1.
         public const float MaxVolume = 2;
         public static float MusicVolume { get => musicVolume; set { musicVolume = Mathf.Clamp(value, 0, MaxVolume); Gameplay.ArcAudioManager.Instance?.ApplyVolume(); } }
         public static float EffectVolume { get => effectVolume; set => effectVolume = Mathf.Clamp(value, 0, MaxVolume); }
         public static float GuideVolume { get => guideVolume; set => guideVolume = Mathf.Clamp(value, 0, MaxVolume); }
-        private static float Volume(Bus bus) => bus == Bus.Music ? musicVolume : bus == Bus.Guide ? guideVolume : effectVolume;
+        private static float Volume(Bus bus) => bus == Bus.Music || bus == Bus.ChartSfx ? musicVolume : bus == Bus.Guide ? guideVolume : effectVolume;
 
         // Measured delay (ms) from starting a stream to it being heard on this device and output setup. BASS
         // measures it once per start (it varies a little between launches and with the output settings).
@@ -91,6 +96,15 @@ namespace Arcade.Audio
             BassNative.Check(BassNative.BASS_ChannelSetAttribute(channel, 2, Volume(bus)), "sample volume");
             BassNative.Check(BassNative.BASS_ChannelPlay(channel, true), "play sample");
             voices[channel] = bus;
+        }
+
+        internal static void StopChartSounds()
+        {
+            // Stopping the song stream alone leaves independent sample channels playing.
+            foreach (var voice in voices)
+                if (voice.Value != Bus.Music && !BassNative.BASS_ChannelStop(voice.Key))
+                    // One-shot channels may already have finished and been freed.
+                    BassNative.Check(BassNative.BASS_ChannelIsActive(voice.Key) == 0, "stop chart sound");
         }
 
         internal static void ReleaseSample(BassClip clip)

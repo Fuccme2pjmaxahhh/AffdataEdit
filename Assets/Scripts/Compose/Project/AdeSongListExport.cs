@@ -20,7 +20,12 @@ namespace Arcade.Compose
 
         private void Start()
         {
-            AdeUiKit.CreateIconButton(ArcadeComposeManager.Instance.RightBarView, "ExportSongList", "ExportSongList", Begin);
+            // Opens the song info card, whose button starts the preview selection.
+            AdeUiKit.CreateIconButton(ArcadeComposeManager.Instance.RightBarView, "ExportSongList", "ExportSongList", () =>
+            {
+                var info = GetComponent<AdeSongInfo>();
+                if (!info || !info.Toggle()) Begin();
+            });
             AdeUiTheme.Refresh();
         }
 
@@ -61,9 +66,9 @@ namespace Arcade.Compose
                 int end = await AdeCursorManager.Instance.SelectTiming(progress, token, timingForArc: true);
                 token.ThrowIfCancellationRequested();
                 if (folder != project.CurrentProjectFolder) return;
-                var skin = JsonConvert.DeserializeObject<SkinPreference>(AdeSettings.GetString("AdeSkinDialog", "{}")) ?? new SkinPreference();
+                var (side, background) = Scene();
                 JObject song = AdeSongListExporter.Build(project.CurrentProjectMetadata, folder, start, end,
-                    ArcGameplayManager.Instance.ChartAudioOffset, skin.SkinSide.Id(), skin.SelectedBackground);
+                    ArcGameplayManager.Instance.ChartAudioOffset, side, background);
                 if ((long)song["songs"][0]["audioPreviewEnd"] > ArcGameplayManager.Instance.Length)
                     throw new ArgumentException("预览终点超过音频长度，请重新选择。");
                 if (File.Exists(Path.Combine(folder, "songlist.json"))) ConfirmOverwrite(folder, song);
@@ -73,6 +78,30 @@ namespace Arcade.Compose
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException
                 || error is ArgumentException || error is JsonException)
             { AdeBasicSingleDialogContent.Instance.Show(error.Message, "导出失败"); }
+        }
+
+        // The scene side and background that songlist side/bg default to.
+        internal static (int side, string background) Scene()
+        {
+            var skin = JsonConvert.DeserializeObject<SkinPreference>(AdeSettings.GetString("AdeSkinDialog", "{}")) ?? new SkinPreference();
+            return (skin.SkinSide.Id(), BackgroundFileName(skin));
+        }
+
+        // songlist bg is the background image's file name; skin keys can differ from it ("*name" specs,
+        // quoted built-ins). Built-ins have no file and return null, so bg falls back to base_light/base_conflict.
+        private static string BackgroundFileName(SkinPreference skin)
+        {
+            string key = skin.SelectedBackground;
+            var host = AdeSkinHost.Instance;
+            if (key == null || !host) return null;
+            string path = null;
+            if (skin.IsExternalBackground)
+            {
+                if (host.ExternalBackgrounds != null && host.ExternalBackgrounds.TryGetValue(key, out var external)) path = external.label;
+            }
+            else if (host.skinData != null && host.skinData.BackgroundDatas.TryGetValue(key, out var data)) path = data.background.label;
+            if (string.IsNullOrEmpty(path) || path.StartsWith("<")) return null;
+            return Path.GetFileNameWithoutExtension(path);
         }
 
         private void ConfirmOverwrite(string folder, JObject song)

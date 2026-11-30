@@ -12,8 +12,8 @@ namespace Arcade.Compose.Dialog
 	public class SoundPreferences
 	{
 		public float Chart = 0.7f;
-		public float Effect = 0f;
-		public float Guide = 1f;
+		public float Effect = BassAudio.DefaultEffectVolume;
+		public float Guide = BassAudio.DefaultGuideVolume;
 	}
 	public class AdeSoundDialogContent : AdeDialogContent<AdeSingleDialog>
 	{

@@ -1,3 +1,4 @@
+#if !AFFDATA_LOCAL_ONLY
 using System.Threading;
 using Arcade.Util.UniTaskHelper;
 using Cysharp.Threading.Tasks;
@@ -101,3 +102,4 @@ namespace Arcade.Compose
         }
     }
 }
+#endif

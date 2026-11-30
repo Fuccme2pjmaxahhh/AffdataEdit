@@ -19,6 +19,12 @@ namespace Arcade.Compose
     // Only a confirmed newer version blocks startup. Offline checks may be retried or skipped.
     public sealed class AdeUpdateChecker : MonoBehaviour
     {
+#if AFFDATA_LOCAL_ONLY
+        public static bool ShouldCheck => false;
+        public UniTask RunAtStartup(Action<bool, bool, string> display) => UniTask.CompletedTask;
+        public void RetryOrUpdate() { }
+        public void ContinueOrQuit() { }
+#else
         private static readonly Regex CommitPattern = new Regex("^[0-9a-fA-F]{40}$");
         private static readonly bool Mac = Application.platform == RuntimePlatform.OSXPlayer;
         private static readonly string UpdaterName = Mac ? "AffdataEdit-Updater" : "AffdataEdit-Updater.exe";
@@ -248,5 +254,6 @@ namespace Arcade.Compose
         {
             SetState(false, "无法检查更新\n可能是网络不可用或服务器暂时无响应。\n可以重试，或先继续使用当前版本。");
         }
+#endif
     }
 }

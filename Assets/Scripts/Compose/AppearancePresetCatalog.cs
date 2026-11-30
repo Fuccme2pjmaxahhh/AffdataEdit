@@ -53,41 +53,56 @@ namespace Arcade.Compose
             return name != null && byName.TryGetValue(name, out preset);
         }
 
-        public static string BackgroundPath(string id)
+        public static string BackgroundPath(string id) => BackgroundPath(id, null);
+
+        internal static string BackgroundPath(string id, string externalFolder)
         {
             if (string.IsNullOrEmpty(id) || Path.GetFileName(id) != id || id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                 return null;
             string path = Path.Combine(FolderPath, "Backgrounds", id + ".jpg");
+            if (File.Exists(path)) return path;
+            if (externalFolder == null) return null;
+            path = Path.Combine(externalFolder, id + ".jpg");
+            if (File.Exists(path)) return path;
+            path = Path.Combine(externalFolder, id + ".png");
             return File.Exists(path) ? path : null;
         }
 
         private static void EnsureLoaded()
         {
             if (presets != null) return;
-            var records = new List<AppearancePreset>();
+            var order = new List<string>();
             byName = new Dictionary<string, AppearancePreset>(StringComparer.Ordinal);
-            string path = Path.Combine(FolderPath, "Presets.json");
+            LoadFile(Path.Combine(FolderPath, "Presets.json"), order);
+            string extra = Path.Combine(FolderPath, "Themes.json");
+            if (File.Exists(extra)) LoadFile(extra, order);
+            presets = order.ConvertAll(name => byName[name]).AsReadOnly();
+        }
+
+        private static void LoadFile(string path, List<string> order)
+        {
             try
             {
                 var loaded = JsonConvert.DeserializeObject<List<AppearancePreset>>(File.ReadAllText(path));
                 if (loaded == null) throw new JsonSerializationException("The appearance preset list is empty.");
+                var names = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var item in loaded)
                 {
                     if (item == null || string.IsNullOrEmpty(item.Name) || string.IsNullOrEmpty(item.Background))
                         throw new JsonSerializationException("An appearance preset has no name or background.");
-                    if (byName.ContainsKey(item.Name))
+                    if (!names.Add(item.Name))
                         throw new JsonSerializationException("Duplicate appearance preset: " + item.Name);
-                    byName.Add(item.Name, item);
-                    records.Add(item);
+                }
+                foreach (var item in loaded)
+                {
+                    if (!byName.ContainsKey(item.Name)) order.Add(item.Name);
+                    byName[item.Name] = item;
                 }
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is JsonException)
             {
-                records.Clear();
-                byName.Clear();
                 Debug.LogError("Cannot load appearance presets from " + path + ": " + error.Message);
             }
-            presets = records.AsReadOnly();
         }
     }
 }

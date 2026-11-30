@@ -27,7 +27,9 @@ namespace Arcade.Compose
         private readonly RectTransform[] pages = new RectTransform[Titles.Length];
         private readonly Button[] navigation = new Button[Titles.Length];
         private readonly Graphic[] icons = new Graphic[Titles.Length];
-        private static readonly Page[] SourcePages = { Page.Audio, Page.Grid, Page.Hotkeys, Page.Account };
+        private static readonly Page[] SourcePages = AdeStorage.LocalOnly
+            ? new[] { Page.Audio, Page.Grid, Page.Hotkeys }
+            : new[] { Page.Audio, Page.Grid, Page.Hotkeys, Page.Account };
         private Toggle darkToggle;
         private readonly List<Image> checks = new List<Image>();
         private readonly AdeDialog[] sources = new AdeDialog[Titles.Length];
@@ -74,7 +76,9 @@ namespace Arcade.Compose
             sources[(int)Page.Grid] = originals.FirstOrDefault(d => d.name == "Grid");
             sources[(int)Page.Audio] = originals.FirstOrDefault(d => d.name == "Sound");
             sources[(int)Page.Hotkeys] = originals.FirstOrDefault(d => d.name == "Hotkeys");
+#if !AFFDATA_LOCAL_ONLY
             sources[(int)Page.Account] = AdeAccountManager.Instance ? AdeAccountManager.Instance.SettingsDialog : null;
+#endif
             if (!settings || !template || SourcePages.Any(p => !sources[(int)p]))
             {
                 foreach (string name in new[] { "Grid", "Volume", "Hotkeys", "Account" })
@@ -337,7 +341,7 @@ namespace Arcade.Compose
             });
 
             var styleRow = AdeUiKit.CloneRow(template, parent, "VerticalContextMenu");
-            styleRow.GetComponentInChildren<TMP_Text>(true).text = "使用全新的右键菜单";
+            styleRow.GetComponentInChildren<TMP_Text>(true).text = "使用全新的右键菜单（竖排）";
             var styleToggle = styleRow.GetComponentInChildren<Toggle>(true);
             styleToggle.SetIsOnWithoutNotify(compose.ArcadePreference.VerticalContextMenu);
             row.transform.SetSiblingIndex(styleRow.transform.GetSiblingIndex());
@@ -354,6 +358,7 @@ namespace Arcade.Compose
                 compose.ArcadePreference.VerticalContextMenu = value;
                 UpdateClickSelection(value);
                 compose.SavePreferences();
+                if (contextItemStyle) contextItemStyle.value = value ? 1 : 0;
             });
         }
 
@@ -450,28 +455,36 @@ namespace Arcade.Compose
             BuildAbout();
             BuildHotkeyGroups();
             BuildContextMenuEditor();
-            var accountActions = Rect("AccountActions", pages[(int)Page.Account], typeof(HorizontalLayoutGroup));
-            var accountLayout = accountActions.GetComponent<HorizontalLayoutGroup>();
-            accountLayout.childControlWidth = accountLayout.childControlHeight = true;
-            accountLayout.childForceExpandWidth = accountLayout.childForceExpandHeight = false;
-            accountLayout.childAlignment = TextAnchor.MiddleRight;
-            accountAction = MakeButton(accountActions, "登录", () => ((AdeDualDialog)sources[(int)Page.Account]).RightButton.onClick.Invoke());
-            var sourceImage = (Image)AdeAccountManager.Instance.SettingsDialog.RightButton.targetGraphic;
-            accountAction.image.sprite = sourceImage.sprite;
-            accountAction.image.type = Image.Type.Sliced;
-            accountActionText = accountAction.GetComponentInChildren<TMP_Text>();
-            accountActionText.alignment = TextAlignmentOptions.Center;
-            accountActionText.rectTransform.offsetMin = new Vector2(12, 0);
-            accountAction.GetComponent<LayoutElement>().preferredWidth = 180;
+            var accountDialog = (AdeDualDialog)sources[(int)Page.Account];
+            if (accountDialog) BuildAccountActions(accountDialog);
+            else navigation[(int)Page.Account].gameObject.SetActive(false);
             dialog.OnOpen += Mount;
             dialog.OnClose += Release;
             AdeUiTheme.AddRoot(view);
             AdeUiTheme.OnSkinApplied();
         }
 
+        private void BuildAccountActions(AdeDualDialog accountDialog)
+        {
+            var accountActions = Rect("AccountActions", pages[(int)Page.Account], typeof(HorizontalLayoutGroup));
+            var accountLayout = accountActions.GetComponent<HorizontalLayoutGroup>();
+            accountLayout.childControlWidth = accountLayout.childControlHeight = true;
+            accountLayout.childForceExpandWidth = accountLayout.childForceExpandHeight = false;
+            accountLayout.childAlignment = TextAnchor.MiddleRight;
+            accountAction = MakeButton(accountActions, "登录", () => accountDialog.RightButton.onClick.Invoke());
+            var sourceImage = (Image)accountDialog.RightButton.targetGraphic;
+            accountAction.image.sprite = sourceImage.sprite;
+            accountAction.image.type = Image.Type.Sliced;
+            accountActionText = accountAction.GetComponentInChildren<TMP_Text>();
+            accountActionText.alignment = TextAlignmentOptions.Center;
+            accountActionText.rectTransform.offsetMin = new Vector2(12, 0);
+            accountAction.GetComponent<LayoutElement>().preferredWidth = 180;
+        }
+
         public void Show(Page page)
         {
             if (!Ready) return;
+            if (page == Page.Account && !accountAction) page = Page.General;
             if (mounted) Select(page);
             else activePage = page;
             dialog.Open();
@@ -507,7 +520,7 @@ namespace Arcade.Compose
             MountRows();
             darkToggle.transform.parent.SetAsFirstSibling();
             hotkeyPresetRow.SetAsFirstSibling();
-            accountAction.transform.parent.SetAsLastSibling();
+            if (accountAction) accountAction.transform.parent.SetAsLastSibling();
             contextEditorRoot.SetAsLastSibling();
             arcColorSettings.SetAsLastSibling();
             // Spectrum has its own page; keep the slow-audio cache entry on Audio.
@@ -542,7 +555,9 @@ namespace Arcade.Compose
             }
             for (int i = 0; i < pages.Length; i++) pages[i].parent.parent.gameObject.SetActive(i == (int)page);
             sources[(int)page]?.OnOpen?.Invoke();
+#if !AFFDATA_LOCAL_ONLY
             if (page == Page.Account) AdeAccountManager.Instance.PrepareSettingsView();
+#endif
             Style();
             ScrollToTop(page).Forget();
         }
@@ -574,10 +589,13 @@ namespace Arcade.Compose
             view.sizeDelta = new Vector2(Mathf.Min(1060, canvas.width - 100), Mathf.Min(760, canvas.height - 100));
             if (!dialog.View.activeSelf) return;
             var source = (AdeDualDialog)sources[(int)Page.Account];
-            accountActionText.text = source.RightButtonText.text;
-            accountActionText.color = AdeUiTheme.Current.AccentText;
-            accountAction.interactable = source.RightButton.interactable;
-            accountAction.image.sprite = source.RightButton.image.sprite;
+            if (source)
+            {
+                accountActionText.text = source.RightButtonText.text;
+                accountActionText.color = AdeUiTheme.Current.AccentText;
+                accountAction.interactable = source.RightButton.interactable;
+                accountAction.image.sprite = source.RightButton.image.sprite;
+            }
             Style();
         }
 
@@ -665,7 +683,8 @@ namespace Arcade.Compose
                 Transform source = page == Page.General ? compose.LeftBarView.Find("Bottom/Setting/Image")
                     : page == Page.Storage ? compose.LeftBarView.Find("Top/Folder/Image")
                     : compose.RightBarView.Find((page == Page.Audio ? "Volume" : page == Page.Appearance ? "Skin" : page.ToString()) + "/Image");
-                var image = icon.gameObject.AddComponent<Image>(); image.sprite = source.GetComponent<Image>().sprite;
+                var image = icon.gameObject.AddComponent<Image>();
+                image.sprite = page == Page.Account ? Resources.Load<Sprite>("AffdataEdit/Icons/Account") : source.GetComponent<Image>().sprite;
                 image.preserveAspect = true; icons[(int)page] = image;
             }
             icons[(int)page].raycastTarget = false;

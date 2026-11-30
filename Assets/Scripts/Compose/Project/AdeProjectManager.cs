@@ -27,6 +27,8 @@ namespace Arcade.Compose
 	{
 		public string Rating;
 		public float BaseBpm;
+		// songlist chartDesigner / jacketDesigner for this difficulty.
+		public string ChartDesigner, JacketDesigner;
 	}
 	[Serializable]
 	public class ArcadeProjectMetadata
@@ -34,6 +36,10 @@ namespace Arcade.Compose
 		public string Title;
 		public string Artist;
 		public float BaseBpm;
+		// Optional songlist fields; empty ones fall back to generated defaults.
+		public string SongId, Set, BpmText, Version, Background, BackgroundInverse;
+		// songlist side; null follows the scene side.
+		public int? Side;
 		public AdeChartDifficultyMetadata[] Difficulties = new AdeChartDifficultyMetadata[AdeProjectManager.DIFFICULTY_COUNT];
 
 		public int LastWorkingDifficulty = 2;
@@ -189,7 +195,7 @@ namespace Arcade.Compose
             difficultyCut.enabled = false;
         }
 
-        private static readonly string[] DifficultyNames = { "Past", "Present", "Future", "Beyond", "Eternal" };
+        internal static readonly string[] DifficultyNames = { "Past", "Present", "Future", "Beyond", "Eternal" };
         internal static string DefaultRating(int difficulty) =>
             difficulty >= 0 && difficulty < DifficultyNames.Length ? DifficultyNames[difficulty] + " ?" : "";
 
@@ -252,6 +258,7 @@ namespace Arcade.Compose
 		{
 			if (!Application.isEditor) Application.wantsToQuit += OnWantsToQuit;
             gameObject.AddComponent<AdeSongListExport>();
+            gameObject.AddComponent<AdeSongInfo>();
             RefreshDifficultyAppearance(-1);
 			watcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName;
 			watcher.Changed += OnWatcherChanged;
@@ -394,11 +401,13 @@ namespace Arcade.Compose
 			{
 				return;
 			}
+#if !AFFDATA_LOCAL_ONLY
 			if (AdeCloudManager.Instance != null)
 			{
 				AdeCloudManager.Instance.ShowOpenChooser();
 				return;
 			}
+#endif
 			OpenLocalProject();
 		}
 		public void OpenLocalProject()

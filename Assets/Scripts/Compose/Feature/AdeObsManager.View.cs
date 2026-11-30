@@ -85,6 +85,7 @@ namespace Arcade.Compose.Feature
             var download = Instantiate(downloadRow.GetComponentInChildren<Button>(true), actions.transform, false);
             AdeUiKit.SetOnClick(download, OpenOBSWebsite);
             SizeConnectionButton(download, 156);
+            if (AdeStorage.LocalOnly) download.gameObject.SetActive(false);
             ConnectionButton = Instantiate(ConnectionButton, actions.transform, false);
             ConnectionButtonLabel = ConnectionButton.GetComponentInChildren<Text>(true);
             AdeUiKit.SetOnClick(ConnectionButton, OnConnectionButton);
