@@ -112,6 +112,7 @@ namespace Arcade.Compose
                 m => m.SongId, (m, v) => m.SongId = v);
             SongField("曲包", m => AdeSongListExporter.DefaultSet, m => m.Set, (m, v) => m.Set = v);
             SongField("BPM 文本", AdeSongListExporter.DefaultBpmText, m => m.BpmText, (m, v) => m.BpmText = v);
+            SongField("版本", _ => "", m => m.Version, (m, v) => m.Version = v);
             // songlist backgrounds never carry a skin key's "*"; the export strips it too.
             SideField();
             SongField("背景", m => SceneBackground(m), m => m.Background?.Trim().TrimStart('*'), (m, v) => m.Background = v);
