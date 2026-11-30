@@ -8,6 +8,11 @@ namespace Arcade.Compose
 {
     public static class AdeStorage
     {
+#if AFFDATA_LOCAL_ONLY
+        internal static bool LocalOnly => true;
+#else
+        internal static bool LocalOnly => false;
+#endif
         public static string DataFolder
         {
             get

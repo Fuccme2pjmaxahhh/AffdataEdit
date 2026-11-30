@@ -54,6 +54,7 @@ namespace Arcade.Gameplay
         }
         internal sealed class Diamond : AppearanceOption
         {
+            public string FilePath;
             public float MultiplyScale = 1, PivotY = .5f;
             public bool CanvasRectUseDesignResolutionSize, UseInternalBlendFactorSettings;
             public int MinOpacity = 50, MaxOpacity = 100;
@@ -93,6 +94,29 @@ namespace Arcade.Gameplay
                 new Diamond { Id = "diamond", Name = "diamond", MultiplyScale = 1, PivotY = 1,
                     UseInternalBlendFactorSettings = true }
             };
+            string folder = Path.Combine(Root, "Diamonds");
+            string manifest = Path.Combine(folder, "Diamonds.json");
+            if (!File.Exists(manifest)) return;
+            try
+            {
+                var entries = JsonConvert.DeserializeObject<List<Diamond>>(File.ReadAllText(manifest));
+                if (entries == null) throw new JsonSerializationException("Expected a list of diamonds.");
+                var ids = new HashSet<string>(StringComparer.Ordinal) { "none", "diamond" };
+                foreach (var item in entries)
+                {
+                    if (string.IsNullOrEmpty(item?.Id)) continue;
+                    string file = string.IsNullOrEmpty(item.FilePath) ? item.Id + ".png" : item.FilePath;
+                    if (file.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || Path.GetFileName(file) != file ||
+                        !File.Exists(Path.Combine(folder, file)) || !ids.Add(item.Id)) continue;
+                    item.FilePath = file;
+                    item.Name = item.Id;
+                    diamonds.Add(item);
+                }
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is JsonException)
+            {
+                Debug.LogWarning("Cannot load diamond decorations from " + manifest + ": " + error.Message);
+            }
         }
         public static int GetTrackSide(string id)
         {

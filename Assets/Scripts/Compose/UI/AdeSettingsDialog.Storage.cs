@@ -20,8 +20,11 @@ namespace Arcade.Compose
         private void BuildStorage()
         {
             AddStorageLocation("编辑器设置", AdeStorage.SettingsPath, true);
-            AddStorageLocation("云端谱面", AdeStorage.CloudChartsFolder, false);
-            AddStorageLocation("账号登录状态", AdeStorage.AccountPath, true);
+            if (!AdeStorage.LocalOnly)
+            {
+                AddStorageLocation("云端谱面", AdeStorage.CloudChartsFolder, false);
+                AddStorageLocation("账号登录状态", AdeStorage.AccountPath, true);
+            }
             slowAudioCacheEntry = AddStorageLocation("慢速播放缓存 · 上限 1 GB", Arcade.Audio.SlowAudioCache.CacheFolder, false, Page.Audio);
         }
 

@@ -1,6 +1,7 @@
 ﻿param(
     [string]$UnityPath,
-    [string]$BuildWorkspace
+    [string]$BuildWorkspace,
+    [switch]$LocalPortable
 )
 
 $ErrorActionPreference = 'Stop'
@@ -68,8 +69,9 @@ try {
     Write-Host "Build log: $taskLog"
     # Player builds do not need an editor graphics device. Headless mode avoids
     # native crashes while loading editor GUI materials/resources on this machine.
+    $taskBuildMethod = if ($LocalPortable) { 'WindowsCiBuild.BuildLocalPortable' } else { 'WindowsCiBuild.Build' }
     $taskArguments = '-batchmode -nographics -quit -job-worker-count 2 -desiredWorkerCount 1 -projectPath "' + $BuildWorkspace +
-        '" -executeMethod WindowsCiBuild.Build -logFile "' + $taskLog + '"'
+        '" -executeMethod ' + $taskBuildMethod + ' -logFile "' + $taskLog + '"'
     # Wait for Unity itself only. Start-Process -Wait also waits for every child process,
     # and Unity can leave background helpers running after a successful batchmode exit.
     $taskUnity = Start-Process -FilePath $UnityPath -ArgumentList $taskArguments -WindowStyle Hidden -PassThru
@@ -88,11 +90,15 @@ try {
     if (-not (Select-String -LiteralPath $taskLog -SimpleMatch 'Build Finished, Result: Success.' -Quiet)) {
         throw "Unity did not report a successful build. See $taskLog"
     }
-    $taskPlayer = Join-Path $BuildWorkspace 'Build\Windows'
+    $taskPlayer = if ($LocalPortable) { Join-Path $BuildWorkspace 'Build\WindowsLocalPortable' } else { Join-Path $BuildWorkspace 'Build\Windows' }
     foreach ($file in @('AffdataEdit.exe', 'UnityPlayer.dll', 'AffdataEdit_Data\Managed\Arcade.dll')) {
         if (-not (Test-Path -LiteralPath (Join-Path $taskPlayer $file) -PathType Leaf)) { throw "Missing build output: $file" }
     }
 
+    if ($LocalPortable) {
+        Write-Host "3/3 Local-only portable player is ready: $taskPlayer"
+        return
+    }
     Write-Host '3/3 Updating C:\AffdataEdit_custom (settings and user files are preserved)...'
     $taskExe = Join-Path $taskDestination 'AffdataEdit.exe'
     # User authorization (2026-11-08): close only the custom build without saving.
