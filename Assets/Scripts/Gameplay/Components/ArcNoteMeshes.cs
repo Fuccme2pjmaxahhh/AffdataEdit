@@ -10,7 +10,21 @@ namespace Arcade.Gameplay
         private static Mesh segment, shadow, head, cube, sfx, bracket, connection, line;
         private static readonly Dictionary<Sprite, Mesh> sprites = new Dictionary<Sprite, Mesh>();
         public static Mesh Segment => segment ? segment : segment = NoteMeshDefinitions.CreateArcSegment();
-        public static Mesh Shadow => shadow ? shadow : shadow = NoteMeshDefinitions.CreateArcShadow();
+        public static Mesh Shadow
+        {
+            get
+            {
+                if (shadow) return shadow;
+                // The raised corner lets the instance matrix taper a slam at its successor.
+                // All four corners are transformed onto the track, including that corner.
+                shadow = new Mesh { name = "Arc shadow" };
+                shadow.vertices = new[] { new Vector3(-1,0,0), new Vector3(-1,0,1),
+                    new Vector3(1,1,1), new Vector3(1,0,0) };
+                shadow.uv = new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right };
+                shadow.triangles = new[] { 0,1,2,0,2,3 };
+                return shadow;
+            }
+        }
         public static Mesh Head => head ? head : head = NoteMeshDefinitions.CreateArcHead();
         public static Mesh Cube => cube ? cube : cube = NoteMeshDefinitions.CreateArcTap();
         public static Mesh Sfx => sfx ? sfx : sfx = NoteMeshDefinitions.CreateSfxArcTap();
