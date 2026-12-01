@@ -125,6 +125,7 @@ namespace Arcade.Compose
             // construction a chance to finish before exposing the editor.
             yield return null;
             yield return null;
+            if (Editing.AdeValueEditor.Instance) Editing.AdeValueEditor.Instance.PreparePanelLayout();
 
             // The editor's first frames can be long. Wait (at most 0.5 s) for a normal frame,
             // then cap each fade step so one slow frame cannot finish the 0.16 s fade at once.

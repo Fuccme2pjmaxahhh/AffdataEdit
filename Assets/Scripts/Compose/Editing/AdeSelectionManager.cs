@@ -15,6 +15,10 @@ namespace Arcade.Compose
 		void OnNoteDeselect(ArcNote note);
 		void OnNoteDeselectAll();
 	}
+	public interface IBatchNoteSelectEvent : INoteSelectEvent
+	{
+		void OnNotesSelected();
+	}
 	public class AdeSelectionManager : MonoBehaviour
 	{
 		public static AdeSelectionManager Instance { get; private set; }
@@ -45,28 +49,28 @@ namespace Arcade.Compose
 		{
 			float start = Mathf.Min(from, to);
 			float end = Mathf.Max(from, to);
-			List<ArcNote> list = new List<ArcNote>();
+			var batch = new RangeSelection(this);
 			foreach (var slide in ArcSlideManager.Instance.Slides)
-				if (slide.Timing >= start && slide.EndTiming <= end) SelectNote(slide);
+				if (slide.Timing >= start && slide.EndTiming <= end) batch.Add(slide);
 			foreach (var tap in ArcTapNoteManager.Instance.Taps)
 			{
 				if (tap.Timing >= start && tap.Timing <= end)
 				{
-					SelectNote(tap);
+					batch.Add(tap);
 				}
 			}
 			foreach (var hold in ArcHoldNoteManager.Instance.Holds)
 			{
 				if (hold.Timing >= start && hold.EndTiming <= end)
 				{
-					SelectNote(hold);
+					batch.Add(hold);
 				}
 			}
 			foreach (var arc in ArcArcManager.Instance.Arcs)
 			{
 				if (arc.Timing >= start && arc.EndTiming <= end)
 				{
-					SelectNote(arc);
+					batch.Add(arc);
 				}
 				if (arc.Timing <= end && arc.EndTiming >= start)
 				{
@@ -74,21 +78,23 @@ namespace Arcade.Compose
 					{
 						if (arctap.Timing >= start && arctap.Timing <= end)
 						{
-							SelectNote(arctap);
+							batch.Add(arctap);
 						}
 						if (arctap.Arc.EndTiming - arctap.Arc.Timing == 1)
 						{
-							SelectNote(arctap.Arc);
+							batch.Add(arctap.Arc);
 						}
 					}
 				}
 			}
+			batch.Finish();
 		}
 		public void SelectIntersectingRange(int from, int to, Rect region)
 		{
+			var batch = new RangeSelection(this);
 			void SelectIfIntersecting(ArcNote note)
 			{
-				if (Editing.AdeSelectionVolume.Intersects(note, from, to, region)) SelectNote(note);
+				if (Editing.AdeSelectionVolume.Intersects(note, from, to, region)) batch.Add(note);
 			}
 			foreach (var note in ArcTapNoteManager.Instance.Taps) SelectIfIntersecting(note);
 			foreach (var note in ArcHoldNoteManager.Instance.Holds) SelectIfIntersecting(note);
@@ -98,6 +104,48 @@ namespace Arcade.Compose
 				SelectIfIntersecting(arc);
 				foreach (var tap in arc.ArcTaps) SelectIfIntersecting(tap);
 			}
+			batch.Finish();
+		}
+
+		private sealed class RangeSelection
+		{
+			private readonly AdeSelectionManager owner;
+			private readonly HashSet<ArcNote> membership;
+			private readonly int initialCount;
+			private readonly bool hasIndividualListeners;
+			private IHasTimingGroup lastGrouped;
+
+			public RangeSelection(AdeSelectionManager owner)
+			{
+				this.owner = owner;
+				initialCount = owner.SelectedNotes.Count;
+				membership = new HashSet<ArcNote>(owner.SelectedNotes);
+				hasIndividualListeners = owner.NoteEventListeners.Exists(listener => !(listener is IBatchNoteSelectEvent));
+			}
+
+			public void Add(ArcNote note)
+			{
+				note.Selected = true;
+				if (!membership.Add(note)) return;
+				owner.SelectedNotes.Add(note);
+				owner.SelectionVersion++;
+				if (TimingGroupOwner(note) is IHasTimingGroup grouped)
+				{
+					lastGrouped = grouped;
+					if (hasIndividualListeners) FollowGroup(grouped);
+				}
+				if (hasIndividualListeners)
+					foreach (var listener in owner.NoteEventListeners)
+						if (!(listener is IBatchNoteSelectEvent)) listener.OnNoteSelect(note);
+			}
+
+			public void Finish()
+			{
+				if (owner.SelectedNotes.Count == initialCount) return;
+				if (!hasIndividualListeners && lastGrouped != null) FollowGroup(lastGrouped);
+				foreach (var listener in owner.NoteEventListeners)
+					if (listener is IBatchNoteSelectEvent batch) batch.OnNotesSelected();
+			}
 		}
 
         internal static ArcNote TimingGroupOwner(ArcNote note) => note is ArcArcTap tap ? tap.Arc : note;
@@ -105,19 +153,19 @@ namespace Arcade.Compose
 		public void SelectNote(ArcNote note)
 		{
 			note.Selected = true;
-			if (!SelectedNotes.Contains(note))
-			{
-				SelectedNotes.Add(note);
-                SelectionVersion++;
-                var timing = Editing.AdeTimingEditor.Instance;
-                var owner = TimingGroupOwner(note);
-                if (timing && owner is IHasTimingGroup grouped)
-                {
-                    if (timing.currentTimingGroup != grouped.TimingGroup) timing.SetCurrentTimingGroup(grouped.TimingGroup);
-                    if (AdeChartToolsPanel.Instance) AdeChartToolsPanel.Instance.RevealCurrentGroup();
-                }
-				foreach (var l in NoteEventListeners) l.OnNoteSelect(note);
-			}
+			if (SelectedNotes.Contains(note)) return;
+			SelectedNotes.Add(note);
+			SelectionVersion++;
+			if (TimingGroupOwner(note) is IHasTimingGroup grouped) FollowGroup(grouped);
+			foreach (var listener in NoteEventListeners) listener.OnNoteSelect(note);
+		}
+
+		private static void FollowGroup(IHasTimingGroup grouped)
+		{
+			var timing = Editing.AdeTimingEditor.Instance;
+			if (!timing) return;
+			if (timing.currentTimingGroup != grouped.TimingGroup) timing.SetCurrentTimingGroup(grouped.TimingGroup);
+			if (AdeChartToolsPanel.Instance) AdeChartToolsPanel.Instance.RevealCurrentGroup();
 		}
 		public void DeselectNote(ArcNote note)
 		{

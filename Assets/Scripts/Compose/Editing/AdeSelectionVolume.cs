@@ -29,9 +29,11 @@ namespace Arcade.Compose.Editing
             if (note is ArcSlide slide)
             {
                 float y = ArcAlgorithm.WorldYToArc(slide.WorldHeight);
-                return y >= region.yMin && y <= region.yMax
-                    && Clip(t => .25f + .5f * slide.Range(t).x, float.NegativeInfinity, region.xMax, ref lo, ref hi)
-                    && Clip(t => .25f + .5f * slide.Range(t).y, region.xMin, float.PositiveInfinity, ref lo, ref hi);
+                if (y < region.yMin || y > region.yMax) return false;
+                // Most slides in a large time selection already overlap at their first eligible instant.
+                Vector2 range = lo == 0 ? new Vector2(slide.StartCenter - slide.StartWidth / 2, slide.StartCenter + slide.StartWidth / 2) : slide.Range(lo);
+                if (.25f + .5f * range.x <= region.xMax && .25f + .5f * range.y >= region.xMin) return true;
+                return ClipSlideEdges(slide, region, lo, hi);
             }
             if (note is ArcTap groundTap)
                 return Contains(region, ArcAlgorithm.WorldXToArc(LanePosition.WorldX(groundTap.Track, groundTap.FloatLane)), ArcAlgorithm.WorldYToArc(0));
@@ -41,6 +43,10 @@ namespace Arcade.Compose.Editing
         }
 
         private static bool Contains(Rect region, float x, float y) => x >= region.xMin && x <= region.xMax && y >= region.yMin && y <= region.yMax;
+
+        private static bool ClipSlideEdges(ArcSlide slide, Rect region, float lo, float hi)
+            => Clip(t => .25f + .5f * slide.Range(t).x, float.NegativeInfinity, region.xMax, ref lo, ref hi)
+                && Clip(t => .25f + .5f * slide.Range(t).y, region.yMin, float.PositiveInfinity, ref lo, ref hi);
 
         // Arc and Slide boundary easing functions are individually monotone.
         private static bool Clip(Func<float, float> value, float min, float max, ref float lo, ref float hi)
