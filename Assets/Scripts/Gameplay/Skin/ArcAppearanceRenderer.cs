@@ -116,7 +116,6 @@ namespace Arcade.Gameplay
             float pixelsPerUnit = geometry ? geometry.pixelsPerUnit : image.PixelsPerUnit;
             string key = file + "|" + pivot.x.ToString("R", CultureInfo.InvariantCulture) + "," + pivot.y.ToString("R", CultureInfo.InvariantCulture)
                 + "|" + pixelsPerUnit.ToString("R", CultureInfo.InvariantCulture);
-            loadingGroup?.Add(key);
             if (!images.TryGetValue(key, out var entry))
             {
                 byte[] bytes = File.ReadAllBytes(file);
@@ -125,10 +124,19 @@ namespace Arcade.Gameplay
                     name = Path.GetFileNameWithoutExtension(file),
                     wrapMode = image.Repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp
                 };
-                if (!ImageConversion.LoadImage(texture, bytes, true)) { Destroy(texture); throw new IOException("Cannot decode appearance image: " + file); }
-                var sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), pivot, pixelsPerUnit, 0, SpriteMeshType.FullRect);
-                images.Add(key, entry = new LoadedImage { Sprite = sprite, Texture = texture });
+                try
+                {
+                    if (!ImageConversion.LoadImage(texture, bytes, true)) throw new IOException("Cannot decode appearance image: " + file);
+                    var sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), pivot, pixelsPerUnit, 0, SpriteMeshType.FullRect);
+                    images.Add(key, entry = new LoadedImage { Sprite = sprite, Texture = texture });
+                }
+                catch
+                {
+                    Destroy(texture);
+                    throw;
+                }
             }
+            loadingGroup?.Add(key);
             return entry.Sprite;
         }
         private void ApplyWalls(ArcAppearanceCatalog.Item item)
@@ -171,16 +179,21 @@ namespace Arcade.Gameplay
         {
             diamondConfig = null;
             foreach (var item in ArcAppearanceCatalog.DiamondItems) if (item.Id == id) { diamondConfig = item; break; }
-            if (diamondConfig == null || id == "none") { if (diamond) diamond.enabled = false; return; }
-            var image = diamondConfig.FilePath == null ? ArcAppearanceCatalog.Loaded.BaseDiamond :
-                new ArcAppearanceCatalog.ImageAsset { File = Path.Combine("Diamonds", diamondConfig.FilePath) };
-            Sprite sprite;
-            try { sprite = Load(image); }
-            catch (Exception error) when (diamondConfig.FilePath != null &&
-                (error is IOException || error is UnauthorizedAccessException))
+            Sprite sprite = null;
+            if (diamondConfig != null && id != "none")
             {
-                Debug.LogWarning("Cannot load diamond decoration " + diamondConfig.Id + ": " + error.Message);
-                if (diamond) diamond.enabled = false;
+                var image = diamondConfig.FilePath == null ? ArcAppearanceCatalog.Loaded.BaseDiamond :
+                    new ArcAppearanceCatalog.ImageAsset { File = Path.Combine("Diamonds", diamondConfig.FilePath) };
+                try { sprite = Load(image); }
+                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is UnityException || error is ArgumentException)
+                {
+                    Debug.LogWarning($"Skipping diamond '{id}': {error.Message}");
+                }
+            }
+            if (!sprite)
+            {
+                diamondConfig = null;
+                if (diamond) { diamond.enabled = false; diamond.sprite = null; }
                 return;
             }
             if (!diamond)

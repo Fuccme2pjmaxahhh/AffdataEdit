@@ -166,6 +166,7 @@ public class MemoryChartLifecycleTests
         game.Play();
         Set(game, "audioTiming", 9.222f);
         Assert.AreEqual(1, Crossed(), "Restarting after Stop allows a new pass.");
+        Assert.AreEqual(0, Crossed(), "The replay consumes the note only once.");
     }
 
     [TestCase(1f, .25f)]
