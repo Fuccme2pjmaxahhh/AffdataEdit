@@ -19,7 +19,7 @@ using Arcade.Aff;
 
 namespace Arcade.Compose.Editing
 {
-	public class AdeValueEditor : AdeOperation, INoteSelectEvent
+	public class AdeValueEditor : AdeOperation, IBatchNoteSelectEvent
 	{
 		public static AdeValueEditor Instance { get; private set; }
 
@@ -43,6 +43,7 @@ namespace Arcade.Compose.Editing
 		{
 			UpdateFields();
 		}
+		public void OnNotesSelected() => UpdateFields();
 		public void OnNoteDeselect(ArcNote note)
 		{
 			UpdateFields();
@@ -161,6 +162,32 @@ namespace Arcade.Compose.Editing
             smoothnessRow.gameObject.SetActive(false);
             designantRow.gameObject.SetActive(false);
         }
+
+		internal void PreparePanelLayout()
+		{
+			if (AdeSelectionManager.Instance.SelectedNotes.Count != 0) return;
+			// Initialize TMP controls and build their first meshes behind the startup overlay.
+			var hiddenRows = new List<GameObject>();
+			bool panelWasActive = Panel.gameObject.activeSelf;
+			try
+			{
+				ApplyCurveTypeDropDown(ArcCurveType.S);
+				ApplyColorDropDown(ArcColors.BlueId);
+				foreach (Transform row in Timing.parent)
+				{
+					if (row.gameObject.activeSelf) continue;
+					hiddenRows.Add(row.gameObject);
+					row.gameObject.SetActive(true);
+				}
+				Panel.gameObject.SetActive(true);
+				Canvas.ForceUpdateCanvases();
+			}
+			finally
+			{
+				Panel.gameObject.SetActive(panelWasActive);
+				foreach (var row in hiddenRows) row.SetActive(false);
+			}
+		}
 
 		private void OnDestroy()
 		{
@@ -283,7 +310,7 @@ namespace Arcade.Compose.Editing
 			List<ArcNote> selected = AdeSelectionManager.Instance.SelectedNotes;
 			bool active = true;
 			TData data = default;
-			bool first = true;
+			bool first = true, mixed = false;
 			foreach (var note in selected)
 			{
 				if (!getActive(note))
@@ -291,6 +318,7 @@ namespace Arcade.Compose.Editing
 					active = false;
 					break;
 				}
+				if (mixed) continue;
 				TData newData = getValue(note);
 				if (first)
 				{
@@ -299,9 +327,10 @@ namespace Arcade.Compose.Editing
 				}
 				else
 				{
-					if (!data.Equals(newData))
+					if (!EqualityComparer<TData>.Default.Equals(data, newData))
 					{
 						data = genericValue;
+						mixed = true;
 					}
 				}
 			}
@@ -348,15 +377,14 @@ namespace Arcade.Compose.Editing
 			ArcCurveType.SoSo,
 		};
 
+		private List<ArcCurveType?> displayedCurveOptions;
 		private void ApplyCurveTypeDropDown(ArcCurveType? data)
 		{
-			if (data == null)
+			var options = data.HasValue ? defaultCurveTypeOptions : unknownCurveTypeOptions;
+			if (displayedCurveOptions != options)
 			{
-				curveTypeDropdownHelper.UpdateOptions(unknownCurveTypeOptions, (curveType, _) => curveTypeToDropDownLabel[ValueTuple.Create(curveType)]);
-			}
-			else
-			{
-				curveTypeDropdownHelper.UpdateOptions(defaultCurveTypeOptions, (curveType, _) => curveTypeToDropDownLabel[ValueTuple.Create(curveType)]);
+				curveTypeDropdownHelper.UpdateOptions(options, (curveType, _) => curveTypeToDropDownLabel[ValueTuple.Create(curveType)]);
+				displayedCurveOptions = options;
 			}
 			curveTypeDropdownHelper.SetValueWithoutNotify(data);
 		}
@@ -384,18 +412,23 @@ namespace Arcade.Compose.Editing
 			}
 		}
 
+		private readonly List<int?> defaultColorOptions = new List<int?> { ArcColors.BlueId, ArcColors.RedId, ArcColors.GreenId, ArcColors.GrayId, ArcColors.BlackId };
+		private List<int?> displayedColorOptions;
 		private void ApplyColorDropDown(int? data)
 		{
-			List<int?> options = new List<int?> { ArcColors.BlueId, ArcColors.RedId, ArcColors.GreenId, ArcColors.GrayId, ArcColors.BlackId };
-			if (data == null)
+			bool standard = defaultColorOptions.Contains(data);
+			if (displayedColorOptions == null || (standard && displayedColorOptions != defaultColorOptions) || !displayedColorOptions.Contains(data))
 			{
-				options.Insert(0, null);
+				var options = defaultColorOptions;
+				if (!standard)
+				{
+					options = new List<int?>(defaultColorOptions);
+					if (data.HasValue) options.Add(data);
+					else options.Insert(0, null);
+				}
+				colorDropdownHelper.UpdateOptions(options, (color, _) => GetColorOptionString(color));
+				displayedColorOptions = options;
 			}
-			else if (!options.Contains(data))
-			{
-				options.Add(data);
-			}
-			colorDropdownHelper.UpdateOptions(options, (color, _) => GetColorOptionString(color));
 			colorDropdownHelper.SetValueWithoutNotify(data);
 		}
 
@@ -814,7 +847,6 @@ namespace Arcade.Compose.Editing
 		}
 		private bool GetSeparateArctapAvailable()
 		{
-			bool allVoidArc = true;
 			bool hasArctap = false;
 			foreach (var note in AdeSelectionManager.Instance.SelectedNotes)
 			{
@@ -829,9 +861,9 @@ namespace Arcade.Compose.Editing
 						continue;
 					}
 				}
-				allVoidArc = false;
+				return false;
 			}
-			return allVoidArc && hasArctap;
+			return hasArctap;
 		}
 
 		public void OnSeparateArctap()

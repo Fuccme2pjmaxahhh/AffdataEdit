@@ -18,7 +18,7 @@ using Dropdown = TMPro.TMP_Dropdown;
 namespace Arcade.Compose.UI
 {
     // Extra rows in the existing ValueEdit window. Time, time group and moving controls remain owned by AdeValueEditor.
-    public sealed class AdeSlideEditor : MonoBehaviour, INoteSelectEvent
+    public sealed class AdeSlideEditor : MonoBehaviour, IBatchNoteSelectEvent
     {
         private readonly List<GameObject> rows = new List<GameObject>();
         private InputField startRange, endRange;
@@ -190,6 +190,7 @@ namespace Arcade.Compose.UI
         private static string Range(float center, float width) => AffCoordinate.Format(center, LowPrecision) + "," + AffCoordinate.Format(width, LowPrecision);
         private void OnCommand(ICommand command, bool undo) => Refresh();
         public void OnNoteSelect(ArcNote note) => Refresh();
+        public void OnNotesSelected() => Refresh();
         public void OnNoteDeselect(ArcNote note) => Refresh();
         public void OnNoteDeselectAll() => Refresh();
         private void OnDestroy()
