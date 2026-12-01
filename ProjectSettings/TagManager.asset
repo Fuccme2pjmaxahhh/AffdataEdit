@@ -75,3 +75,5 @@ TagManager:
   m_RenderingLayers:
   - Default
   - Selection
+  - SkyInputLine
+  - SkyInputLabel
