@@ -226,6 +226,97 @@ public class ArcHeadSortingTests
             new[] { visual.GetType(), typeof(Matrix4x4), typeof(Texture) }, null)
             .Invoke(renderer, new[] { visual, (object)parent, Texture2D.whiteTexture });
 
+    [Test]
+    public void GameplayCameraInterleavesSkySpritesWithIndirectGeometry()
+    {
+        var cameraObject = new GameObject("Sky input sorting camera");
+        var camera = cameraObject.AddComponent<Camera>();
+        camera.enabled = false;
+        camera.transform.position = Vector3.back * 4;
+        camera.orthographic = true;
+        camera.orthographicSize = 1;
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = Color.black;
+        camera.cullingMask = 1 << 30;
+        var sky = owner.AddComponent<ArcSkinManager>();
+        var sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 2, 2), Vector2.one * .5f, 1);
+        var line = SkySprite("Sky input line", -.5f, Color.red, 1, 4);
+        var label = SkySprite("Sky input label", .5f, Color.blue, 2, 8);
+        var target = new RenderTexture(64, 64, 24);
+        var sample = new Texture2D(64, 64, TextureFormat.RGBA32, false);
+        var active = RenderTexture.active;
+        var previousRenderer = typeof(ArcNoteRenderer).GetProperty("Instance", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+        var previousSkin = ArcSkinManager.Instance;
+        try
+        {
+            camera.targetTexture = target;
+            camera.aspect = 1;
+            sky.SkyInputLine = line;
+            sky.SkyInputLabel = label;
+            typeof(ArcSkinManager).GetProperty("Instance").SetValue(null, sky);
+            typeof(ArcNoteRenderer).GetProperty("Instance", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, renderer);
+            Set(renderer, "cameraForFrame", camera);
+            Set(renderer, "frame", Time.frameCount);
+            Set(renderer, "orthographic", true);
+            Set(renderer, "cameraPosition", camera.transform.position);
+            Set(renderer, "cameraForward", camera.transform.forward);
+            GeometryUtility.CalculateFrustumPlanes(camera, (Plane[])Get(renderer, "frustum"));
+            Check(0, Color.red, Color.blue);
+            Check(1, Color.green, Color.blue);
+            Check(3, Color.green, Color.green);
+            Check(0, Color.red, Color.green, nearerNoteOnRight: true);
+            label.transform.position = line.transform.position;
+            Check(0, Color.blue, Color.green);
+        }
+        finally
+        {
+            typeof(ArcSkinManager).GetProperty("Instance").SetValue(null, previousSkin);
+            typeof(ArcNoteRenderer).GetProperty("Instance", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, previousRenderer);
+            RenderTexture.active = active;
+            camera.targetTexture = null;
+            Object.DestroyImmediate(line.gameObject); Object.DestroyImmediate(label.gameObject);
+            Object.DestroyImmediate(sprite); Object.DestroyImmediate(sample);
+            Object.DestroyImmediate(target); Object.DestroyImmediate(cameraObject);
+        }
+
+        SpriteRenderer SkySprite(string name, float x, Color color, int order, uint mask)
+        {
+            var go = new GameObject(name);
+            go.layer = 30;
+            go.transform.position = Vector3.right * x;
+            go.transform.localScale = new Vector3(.5f, 1, 1);
+            var result = go.AddComponent<SpriteRenderer>();
+            result.sprite = sprite; result.color = color;
+            result.sortingLayerName = "ArcTap"; result.sortingOrder = order;
+            result.renderingLayerMask = mask;
+            return result;
+        }
+
+        void Check(int order, Color left, Color right, bool nearerNoteOnRight = false)
+        {
+            ((IList)Get(renderer, "items")).Clear();
+            ((IList)Get(renderer, "commands")).Clear();
+            var submit = typeof(ArcNoteRenderer).GetMethod("SubmitSprite", InstanceMembers, null,
+                new[] { typeof(Sprite), typeof(Matrix4x4), typeof(Color), typeof(string), typeof(int), typeof(int) }, null);
+            submit.Invoke(renderer, new object[] { sprite, Matrix4x4.identity, Color.green, "ArcTap", order, 3000 });
+            if (nearerNoteOnRight)
+                submit.Invoke(renderer, new object[] { sprite, label.transform.localToWorldMatrix, Color.green, "ArcTap", 3, 3000 });
+            typeof(ArcNoteRenderer).GetMethod("Upload", InstanceMembers).Invoke(renderer, null);
+            camera.Render();
+            RenderTexture.active = target;
+            sample.ReadPixels(new Rect(0, 0, 64, 64), 0, 0);
+            CheckPixel(sample.GetPixel(16, 32), left);
+            CheckPixel(sample.GetPixel(48, 32), right);
+        }
+
+        void CheckPixel(Color pixel, Color expected)
+        {
+            Assert.That(Vector3.Dot(new Vector3(pixel.r, pixel.g, pixel.b), new Vector3(expected.r, expected.g, expected.b)),
+                Is.GreaterThan(.8f), $"Expected {expected}, rendered {pixel}.");
+            Assert.That(pixel.r + pixel.g + pixel.b, Is.LessThan(1.25f));
+        }
+    }
+
     private int OnlyOrder()
     {
         var items = (IList)Get(renderer, "items");

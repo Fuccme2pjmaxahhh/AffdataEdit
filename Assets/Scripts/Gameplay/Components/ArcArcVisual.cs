@@ -207,8 +207,10 @@ namespace Arcade.Gameplay
 			renderer.SubmitHead(this, parent, highlighted ? skin.HighlightTexture : skin.DefaultTexture);
 			var height = skin.HeightIndicatorRenderer;
 			if (heightIndicatorEnable)
-				renderer.SubmitSprite(height.sprite, parent * Matrix4x4.TRS(heightIndicatorPosition, Quaternion.identity, heightIndicatorScale),
-					heightIndicatorColor, height, height.sortingOrder, 0, true);
+			{
+				var matrix = parent * Matrix4x4.TRS(heightIndicatorPosition, Quaternion.identity, heightIndicatorScale);
+				renderer.SubmitSprite(height.sprite, matrix, heightIndicatorColor, height, renderer.ArcTopOrder(matrix.m23), 0);
+			}
 			if (arcCapEnable)
 			{
 				// The cap is placed in world space at the judgement plane, under the Arc's root.

@@ -47,11 +47,11 @@ namespace Arcade.Gameplay
             public Material Material;
             public bool Selected;
             public readonly MaterialPropertyBlock Properties = new MaterialPropertyBlock();
-            public readonly MaterialPropertyBlock SelectionProperties = new MaterialPropertyBlock();
+            public MaterialPropertyBlock SelectionProperties;
             public void Reset()
             {
                 Item = default; Material = null; Selected = false;
-                Properties.Clear(); SelectionProperties.Clear();
+                Properties.Clear(); SelectionProperties?.Clear();
             }
         }
         private readonly List<Item> items = new List<Item>();
@@ -82,7 +82,7 @@ namespace Arcade.Gameplay
         {
 
             frame = Time.frameCount;
-            items.Clear(); commands.Clear(); visibleItemCount = 0;
+            items.Clear(); commands.Clear(); visibleItemCount = 0; skyLineDraw = skyLabelDraw = -1;
             meshBounds.Clear(); sortingLayers.Clear();
             if (pickingChart != ArcGameplayManager.Instance.Chart)
             {
@@ -114,9 +114,9 @@ namespace Arcade.Gameplay
                 Texture texture = sprite.texture;
                 int queue = taps.ShaderdMaterial.renderQueue;
                 int layer = SortingLayer.NameToID("Note"), layerValue = SortingLayer.GetLayerValueFromID(layer);
-                var template = new Item { Mesh = mesh, Texture = texture, Layer = layer, LayerValue = layerValue, Queue = queue, DepthTest = 4 };
+                var template = new Item { Mesh = mesh, Texture = texture, Layer = layer, LayerValue = layerValue, Order = 1, Queue = queue, DepthTest = 4 };
                 var input = new FrameInput { Data = NoteInstance.Create(Matrix4x4.identity, 0), LocalBounds = mesh.bounds };
-                var key = new SortKey { LayerValue = layerValue, Queue = queue };
+                var key = new SortKey { LayerValue = layerValue, Order = template.Order, Queue = queue };
                 foreach (var tap in taps.RenderingTaps)
                 {
                     if (tap.GpuPresentationFrame == Time.frameCount)
@@ -151,12 +151,13 @@ namespace Arcade.Gameplay
             var data = NoteInstance.Create(parent * tap.ModelMatrix, 3, tap.Selected);
             data.HighColor = tap.TintColor;
             data.Options.y = tap.Alpha;
+            int order = ArcTopOrder(data.Transform.m23);
             for (int submesh = 0, count = tap.Arc.IsSfx ? sfxTapSubmeshes : normalTapSubmeshes; submesh < count; submesh++)
             {
                 Material material = tap.Arc.IsSfx ? (submesh == 0 ? manager.SfxArcTapNoteMaterial : manager.SfxArcTapCoreMaterial) : manager.ArcTapMaterial;
                 var style = GetStyle(material);
                 data.UvTransform = style.Uv;
-                Submit(mesh, style.Texture, data, "ArcTap", 0, style.Queue, submesh, depthWrite: 1, note: tap);
+                Submit(mesh, style.Texture, data, "ArcTap", order, style.Queue, submesh, depthWrite: 1, note: tap);
             }
             var shadow = tap.Arc.IsSfx ? sfxTapShadow : normalTapShadow;
             if (manager.ArcTapShadowSkin)
@@ -225,11 +226,11 @@ namespace Arcade.Gameplay
             var data = NoteInstance.Create(matrix, mode, selected);
             data.Options.y = alpha;
             data.ClipHeight = new Vector4(from, to, 0, 0);
-            Submit(mesh, texture, data, "Note", 0, queue, note: note);
+            Submit(mesh, texture, data, "Note", note is ArcTap ? 1 : 0, queue, note: note);
         }
 
         // A sprite drawn from values; the renderer supplies only its sorting and material settings.
-        internal void SubmitSprite(Sprite sprite, Matrix4x4 matrix, Color color, SpriteRenderer style, int order, int mode, bool always = false)
+        internal void SubmitSprite(Sprite sprite, Matrix4x4 matrix, Color color, SpriteRenderer style, int order, int mode)
         {
             if (!sprite) return;
             var cached = GetStyle(style);
@@ -238,8 +239,10 @@ namespace Arcade.Gameplay
             var data = NoteInstance.Create(matrix, mode);
             data.HighColor = color;
             Submit(geometry.Mesh, geometry.Texture, data, cached.Layer,
-                order, cached.Queue, depthTest: always ? 8 : 4);
+                order, cached.Queue);
         }
+
+        internal int ArcTopOrder(float worldZ) => (int)((viewOnBack ? -worldZ : worldZ) * 200f) + 2;
 
         internal void SubmitHead(ArcArcVisual arc, Matrix4x4 parent, Texture texture)
         {
@@ -252,9 +255,7 @@ namespace Arcade.Gameplay
             data.LowColor = arc.HeadLowColor;
             data.ClipHeight.z = data.ClipHeight.w = arc.Arc.YStart;
             data.Options.y = arc.Arc.IsVoid ? 1 : ArcOpacityMultiplier * ArcOpacityMultiplier;
-            float worldZ = data.Transform.m23;
-            if (viewOnBack) worldZ = -worldZ;
-            Submit(ArcNoteMeshes.Head, texture, data, "ArcTap", (int)(worldZ * 200f) + 2, note: arc.Arc);
+            Submit(ArcNoteMeshes.Head, texture, data, "ArcTap", ArcTopOrder(data.Transform.m23), note: arc.Arc);
         }
 
         internal void SubmitSlide(Mesh mesh, Matrix4x4 matrix, int mode, Color color, Vector4 slide, Vector4 overlap,
@@ -286,7 +287,7 @@ namespace Arcade.Gameplay
             frameInputs[items.Count] = new FrameInput { Data = data, LocalBounds = localBounds, Connection = connection, ConnectionEnd = connectionEnd, ConnectionNormal = connectionNormal };
             sortKeys[items.Count] = new SortKey { Index = items.Count, LayerValue = sortingLayer.value, Order = order, Queue = queue,
                 DistanceOrdered = layer == "Arc" && !arcTapShadow && data.Options.x != 4,
-                ArcGroup = arcSortKey.HasValue ? ArcSortGroup.Body : arcTapShadow ? ArcSortGroup.TapShadow : ArcSortGroup.Default,
+                ArcGroup = connection ? ArcSortGroup.Connection : arcSortKey.HasValue ? ArcSortGroup.Body : arcTapShadow ? ArcSortGroup.TapShadow : ArcSortGroup.Default,
                 ArcKey = arcSortKey.GetValueOrDefault() };
             items.Add(new Item { Note = note, Mesh = mesh, Texture = texture ? texture : whiteTexture,
                 Layer = sortingLayer.id, LayerValue = sortingLayer.value, Order = order, Queue = queue,
@@ -319,30 +320,52 @@ namespace Arcade.Gameplay
         private void Upload()
         {
 
+            skyLineDraw = skyLabelDraw = -1;
             if (items.Count == 0) { TrimInactiveDraws(0); return; }
             // Sort compact keys, keeping matrices and instance data out of the sort's copies.
             SortVisibleItems();
+            var skin = ArcSkinManager.Instance;
+            int lineSlot = -1, labelSlot = -1;
+            if (skin && skin.SkyInputLine && skin.SkyInputLabel && sortingLayers.TryGetValue("ArcTap", out var topLayer))
+            {
+                labelSlot = SkyInputSlot(skin.SkyInputLabel, topLayer.value);
+                // The regular pass already draws both sprites before this layer's notes.
+                if (labelSlot > 0 && sortKeys[labelSlot - 1].LayerValue == topLayer.value)
+                    lineSlot = SkyInputSlot(skin.SkyInputLine, topLayer.value);
+                else labelSlot = -1;
+            }
             // Keep transparent order: adjacent compatible items can share a draw even across sort orders.
             for (int start = 0; start < visibleItemCount;)
             {
                 Item item = items[sortKeys[start].Index];
                 int command = commands.Count;
+                if (start == lineSlot) skyLineDraw = command;
+                if (start == labelSlot) skyLabelDraw = command;
+                int limit = start < lineSlot ? lineSlot : start < labelSlot ? labelSlot : visibleItemCount;
                 if (command == draws.Count) draws.Add(new Draw());
                 Draw draw = draws[command];
+                bool wasSelected = draw.Selected;
                 draw.Item = item; draw.Material = GetMaterial(item); draw.Selected = false;
                 int end = start;
                 do
                 {
                     draw.Selected |= frameInputs[sortKeys[end].Index].Data.Options.w > .5f;
                     end++;
-                } while (end < visibleItemCount && item.SameDraw(items[sortKeys[end].Index]));
+                } while (end < limit && item.SameDraw(items[sortKeys[end].Index]));
                 commands.Add(new GraphicsBuffer.IndirectDrawIndexedArgs {
                     indexCountPerInstance = item.Mesh.GetIndexCount(item.Submesh), instanceCount = (uint)(end-start),
                     startIndex = item.Mesh.GetIndexStart(item.Submesh), baseVertexIndex = item.Mesh.GetBaseVertex(item.Submesh), startInstance = 0 });
                 draw.Properties.SetInt(OffsetId, start);
-                draw.SelectionProperties.SetInt(OffsetId, start);
+                if (draw.Selected)
+                {
+                    draw.SelectionProperties ??= new MaterialPropertyBlock();
+                    draw.SelectionProperties.SetInt(OffsetId, start);
+                }
+                else if (wasSelected) draw.SelectionProperties.Clear();
                 start = end;
             }
+            if (lineSlot == visibleItemCount) skyLineDraw = commands.Count;
+            if (labelSlot == visibleItemCount) skyLabelDraw = commands.Count;
             TrimInactiveDraws(commands.Count);
             if (visibleItemCount == 0) return;
             EnsureBuffer(ref instanceBuffer, GraphicsBuffer.Target.Structured, visibleItemCount, Marshal.SizeOf<NoteInstance>());
@@ -370,8 +393,12 @@ namespace Arcade.Gameplay
             {
                 var draw = draws[i];
                 SetProperties(draw.Properties, draw.Item.Texture, false);
-                SetProperties(draw.SelectionProperties, draw.Item.Texture, true);
-                if (draw.Item.ResidentTap) { BindResidentTaps(draw.Properties); BindResidentTaps(draw.SelectionProperties); }
+                if (draw.Item.ResidentTap) BindResidentTaps(draw.Properties);
+                if (draw.Selected)
+                {
+                    SetProperties(draw.SelectionProperties, draw.Item.Texture, true);
+                    if (draw.Item.ResidentTap) BindResidentTaps(draw.SelectionProperties);
+                }
             }
         }
         private void SetProperties(MaterialPropertyBlock properties, Texture texture, bool selection)
@@ -411,11 +438,12 @@ namespace Arcade.Gameplay
                     owner.commandBuffer, i * GraphicsBuffer.IndirectDrawIndexedArgs.size, draw.SelectionProperties);
             }
         }
-        internal static void DrawLayer(RasterCommandBuffer command, Camera camera, int layer)
+        internal static void DrawLayer(RasterCommandBuffer command, Camera camera, int layer, int first = 0, int end = int.MaxValue)
         {
             var owner = Instance;
             if (!owner || owner.frame != Time.frameCount || owner.cameraForFrame != camera) return;
-            for (int i = 0; i < owner.commands.Count; i++)
+            int count = Math.Min(end, owner.commands.Count);
+            for (int i = first; i < count; i++)
             {
                 Draw draw = owner.draws[i];
                 if (draw.Item.LayerValue == layer) command.DrawMeshInstancedIndirect(draw.Item.Mesh, draw.Item.Submesh, draw.Material, 0,
