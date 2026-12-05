@@ -167,13 +167,12 @@ namespace Arcade.Compose
 			chooserDialog.SwitchOpenState();
 		}
 
-		// The chooser reuses the OBS dual dialog; the chart list reuses the common message dialog.
 		private void BuildDialogs()
 		{
-			AdeDualDialog obs = Feature.AdeObsManager.Instance != null ? Feature.AdeObsManager.Instance.OBSDialog : null;
+			AdeDualDialog form = AdeDialogManager.Instance?.FormTemplate;
 			AdeSingleDialog basic = AdeBasicSingleDialogContent.Instance != null ? AdeBasicSingleDialogContent.Instance.Dialog : null;
-			Transform inputRow = obs != null ? AdeUiKit.FindRow(obs, "Address") : null;
-			buttonRowTemplate = obs != null ? AdeUiKit.FindRow(obs, "Download") : null;
+			Transform inputRow = form != null ? AdeUiKit.FindRow(form, "InputTemplate") : null;
+			buttonRowTemplate = form != null ? AdeUiKit.FindRow(form, "ActionTemplate") : null;
 			if (inputRow == null || buttonRowTemplate == null || basic == null)
 			{
 				Debug.LogWarning("Cloud dialog templates not found");
@@ -181,7 +180,7 @@ namespace Arcade.Compose
 			}
 			labelTemplate = inputRow.GetComponentInChildren<Text>(true).transform;
 
-			chooserDialog = AdeUiKit.CloneDialog(obs, "OpenChartDialog");
+			chooserDialog = AdeUiKit.CloneDialog(form, "OpenChartDialog");
 			chooserDialog.Title.text = "打开谱面";
 			AdeUiKit.CreateLabelRow(AdeUiKit.Content(chooserDialog), labelTemplate, "从本地文件夹或 AffdataNet 云端打开谱面");
 			chooserDialog.LeftButtonText.text = "本地谱面";
@@ -486,7 +485,7 @@ namespace Arcade.Compose
 			}
 			if (updateDialog == null)
 			{
-				updateDialog = AdeUiKit.CloneDialog(Feature.AdeObsManager.Instance.OBSDialog, "CloudUpdateChoice");
+				updateDialog = AdeUiKit.CloneDialog(AdeDialogManager.Instance.FormTemplate, "CloudUpdateChoice");
 				AdeUiKit.CreateLabelRow(AdeUiKit.Content(updateDialog), labelTemplate,
 					"检测到已有本地副本。可以继续编辑本地版本，或下载远端版本。\n打开远端版本前，会将原文件夹完整备份到 Charts/Cloud/.backups。");
 			}

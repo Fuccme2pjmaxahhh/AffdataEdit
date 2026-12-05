@@ -12,14 +12,20 @@ namespace Arcade.Compose
     // Small metadata conversion and atomic output, independent of editor UI or chart rendering.
     public static class AdeSongListExporter
     {
-        public static JObject Build(ArcadeProjectMetadata project, string folder, int first, int second,
-            int audioOffset, int side, string background)
+        internal static (int start, int end) AudioRange(int first, int second, int audioOffset)
         {
-            if (project == null) throw new ArgumentNullException(nameof(project));
             long start = Math.Min((long)first, second) + audioOffset;
             long end = Math.Max((long)first, second) + audioOffset;
             if (start < 0 || end <= start || end > int.MaxValue)
                 throw new ArgumentException("预览范围须在音频时间 0 ms 之后，且终点晚于起点。");
+            return ((int)start, (int)end);
+        }
+
+        public static JObject Build(ArcadeProjectMetadata project, string folder, int first, int second,
+            int audioOffset, int side, string background)
+        {
+            if (project == null) throw new ArgumentNullException(nameof(project));
+            var (start, end) = AudioRange(first, second, audioOffset);
             string id = Identifier(project.SongId);
             if (id.Length == 0) id = DefaultId(project, folder);
             if (id.Length == 0) throw new ArgumentException("曲名和文件夹名无法生成歌曲 ID，请在“曲目信息”中填写歌曲 ID。");

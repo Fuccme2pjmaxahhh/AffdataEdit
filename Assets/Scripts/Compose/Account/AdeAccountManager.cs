@@ -87,8 +87,8 @@ namespace Arcade.Compose
 		// Reuse the dialog shell and input controls, but give the account form its own layout.
 		private void BuildDialog()
 		{
-			AdeDualDialog source = Feature.AdeObsManager.Instance != null ? Feature.AdeObsManager.Instance.OBSDialog : null;
-			Transform inputRow = source != null ? AdeUiKit.FindRow(source, "Address") : null;
+			AdeDualDialog source = AdeDialogManager.Instance?.FormTemplate;
+			Transform inputRow = source != null ? AdeUiKit.FindRow(source, "InputTemplate") : null;
 			if (inputRow == null)
 			{
 				Debug.LogWarning("Account dialog templates not found");

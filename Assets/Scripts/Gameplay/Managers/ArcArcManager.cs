@@ -488,7 +488,7 @@ namespace Arcade.Gameplay
             soundJudgement.AdvanceSound(allArcTaps, soundTiming, soundCrossedArcTaps);
             foreach (var tap in soundCrossedArcTaps)
                 if (!tap.Arc.NoInput() && !tap.Arc.Designant && soundTiming <= tap.Timing + 150 && ArcGameplayManager.Instance.IsPlaying)
-                    ArcEffectManager.Instance.PlayArcTapSound(tap.Arc.Effect);
+                    ArcEffectManager.Instance.PlayArcTapSound(tap.Arc.Effect, tap.Timing);
             judgement.Advance(allArcTaps, currentTiming, crossedArcTaps);
             foreach (var tap in crossedArcTaps)
                 if (!tap.Arc.NoInput() && !tap.Arc.Designant) JudgeArcTap(tap);
@@ -508,13 +508,13 @@ namespace Arcade.Gameplay
                     else if (previousPreviewTiming.Value <= arc.Timing)
                     {
                         if (!arc.IsVoid && !arc.IsVariousSizedArctap && ArcGameplayManager.Instance.IsPlaying)
-                            ArcEffectManager.Instance.PlayArcSound();
+                            ArcEffectManager.Instance.PlayArcSound(arc.Timing);
                         arc.AudioPlayed = true;
                     }
                 }
-				else if (!arc.IsVoid && !arc.AudioPlayed && soundTiming > arc.Timing && soundTiming <= arc.EndTiming)
+				else if (!arc.IsVoid && !arc.AudioPlayed && soundTiming > arc.Timing && (soundTiming <= arc.EndTiming || ArcGameplayManager.Instance.Exporting && arc.EndTiming > arc.Timing))
 				{
-					if (ArcGameplayManager.Instance.IsPlaying && arc.ShouldPlayAudio) ArcEffectManager.Instance.PlayArcSound();
+					if (ArcGameplayManager.Instance.IsPlaying && arc.ShouldPlayAudio) ArcEffectManager.Instance.PlayArcSound(arc.Timing);
 					arc.AudioPlayed = true;
 				}
 				if (arc.Judged) continue;

@@ -20,9 +20,9 @@ A desktop editor for AFF charts and AffdataPlay, with chart editing, live previe
 
   **AffdataNet cloud charts:** Sign in to open cloud charts, upload edits, and optionally enable automatic cloud saving.
 
-- **音频与录制**：通过 BASS / BASS_FX 提供保持音高的播放速度调整，支持音频频谱显示和 OBS WebSocket 录制联动。
+- **音频与录制**：通过 BASS / BASS_FX 提供保持音高的播放速度调整，支持音频频谱显示和 60 fps MP4 预览视频导出。
 
-  **Audio and recording:** Pitch-preserving playback speed through BASS / BASS_FX, an audio spectrum display, and recording integration with OBS WebSocket.
+  **Audio and recording:** Pitch-preserving playback speed through BASS / BASS_FX, an audio spectrum display, and 60 fps MP4 preview export.
 
 - **界面与皮肤**：提供明暗主题、设置侧栏、内置皮肤和外部皮肤覆盖。
 
@@ -199,5 +199,4 @@ Most project code is covered by the [MIT license](LICENSE). Third-party code, fo
 | [Unity Standalone File Browser](https://github.com/gkngkc/UnityStandaloneFileBrowser) / [Runtime OBJ Importer](https://assetstore.unity.com/packages/tools/modeling/runtime-obj-importer-49547) | 分别保留 gkngkc 及其他贡献者、Dummiesman 的许可。<br>Retain the licenses of gkngkc and contributors, and Dummiesman, respectively. |
 | [Tabler Icons](https://tabler.io/icons) | 通用 UI 图标使用 Tabler Outline，遵循 [MIT 许可](Documentation/UI/Icons/LICENSE)；原始 SVG 与对应关系见[图标说明](Documentation/UI/Icons/README.md)。保留 `Assets/Textures/Icon/MDI` 的历史路径以兼容现有引用。<br>General UI icons use Tabler Outline under the MIT license. Original SVGs and mappings are documented alongside the license; the legacy `MDI` directory is retained to preserve existing references. |
 | [Noto Sans SC](https://github.com/notofonts/noto-cjk) / 其他字体 / Other fonts | Noto Sans SC 使用 [SIL OFL 1.1](Assets/Resources/AffdataEdit/Fonts/NotoSansSC-OFL.txt)；其他字体遵循各自作者许可。<br>Noto Sans SC uses [SIL OFL 1.1](Assets/Resources/AffdataEdit/Fonts/NotoSansSC-OFL.txt); other fonts retain their authors’ licenses. |
-| [OBS](https://obsproject.com/) | OBS 图标保留上游许可。<br>The OBS icon retains its upstream license. |
 | Arcade Alpha / Slide 参考资源 / Reference assets | 参见[皮肤来源](Documentation/ArcadeAlphaSkin.md)和 [Slide 来源](Documentation/SkyAreaEditing.md)；导入资源保留原权利人的许可。<br>See [skin provenance](Documentation/ArcadeAlphaSkin.md) and [Slide provenance](Documentation/SkyAreaEditing.md); imported assets retain their original owners’ licenses. |

@@ -171,9 +171,9 @@ namespace Arcade.Gameplay
 					continue;
 				}
 				// The sound follows the music's time (ahead of the drawn time by the visual delay).
-				if (!t.AudioPlayed && soundTiming >= t.Timing && soundTiming <= t.EndTiming)
+				if (!t.AudioPlayed && soundTiming >= t.Timing && (soundTiming <= t.EndTiming || ArcGameplayManager.Instance.Exporting && t.EndTiming >= t.Timing))
 				{
-					if (ArcGameplayManager.Instance.IsPlaying && t.ShouldPlayAudio) ArcEffectManager.Instance.PlayTapSound();
+					if (ArcGameplayManager.Instance.IsPlaying && t.ShouldPlayAudio) ArcEffectManager.Instance.PlayTapSound(t.Timing);
 					t.AudioPlayed = true;
 				}
 				if (t.Judged) continue;

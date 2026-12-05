@@ -202,9 +202,14 @@ namespace Arcade.Gameplay
             lastTapSoundTime = lastArcSoundTime = double.NegativeInfinity;
         }
 
-        private void PlayHitSound(BassClip clip, ref double lastPlayedTime)
+        private void PlayHitSound(BassClip clip, ref double lastPlayedTime, int? timing, bool arc)
         {
             if (!clip) return;
+            if (ArcGameplayManager.Instance.Exporting)
+            {
+                if (timing.HasValue) Arcade.Compose.Feature.PreviewAudioMix.Add(clip, BassAudio.Bus.Effect, timing.Value, arc: arc);
+                return;
+            }
             double now = Time.unscaledTimeAsDouble;
             if (now - lastPlayedTime <= HitSoundDeduplicationSeconds) return;
             BassAudio.PlayOneShot(clip);
@@ -283,24 +288,32 @@ namespace Arcade.Gameplay
 			if (isArc) PlayArcTapSound(arcTapEffect);
 			else PlayTapSound();
 		}
-		public void PlayArcTapSound(string arcTapEffect)
+		public void PlayArcTapSound(string arcTapEffect) => PlayArcTapSound(arcTapEffect, null);
+        internal void PlayArcTapSound(string arcTapEffect, int? timing)
 		{
 			if (SpecialEffectAudios.ContainsKey(arcTapEffect))
 			{
-				BassAudio.PlayOneShot(SpecialEffectAudios[arcTapEffect], BassAudio.Bus.ChartSfx);
+				var clip = SpecialEffectAudios[arcTapEffect];
+                if (ArcGameplayManager.Instance.Exporting)
+                {
+                    if (timing.HasValue) Arcade.Compose.Feature.PreviewAudioMix.Add(clip, BassAudio.Bus.ChartSfx, timing.Value);
+                }
+                else BassAudio.PlayOneShot(clip, BassAudio.Bus.ChartSfx);
 			}
 			else
 			{
-				PlayArcSound();
+				PlayArcSound(timing);
 			}
 		}
-		public void PlayTapSound()
+		public void PlayTapSound() => PlayTapSound(null);
+        internal void PlayTapSound(int? timing)
 		{
-			PlayHitSound(TapAudio, ref lastTapSoundTime);
+			PlayHitSound(TapAudio, ref lastTapSoundTime, timing, false);
 		}
-		public void PlayArcSound()
+		public void PlayArcSound() => PlayArcSound(null);
+        internal void PlayArcSound(int? timing)
 		{
-			PlayHitSound(ArcAudio, ref lastArcSoundTime);
+			PlayHitSound(ArcAudio, ref lastArcSoundTime, timing, true);
 		}
 		public void ResetHoldNoteEffect()
 		{

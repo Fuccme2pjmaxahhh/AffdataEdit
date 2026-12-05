@@ -239,7 +239,7 @@ namespace Arcade.Gameplay
             soundJudgement.AdvanceSound(Taps, soundTiming, soundCrossedTaps);
             foreach (var t in soundCrossedTaps)
                 if (!t.NoInput() && soundTiming <= t.Timing + 150 && ArcGameplayManager.Instance.IsPlaying)
-                    ArcEffectManager.Instance.PlayTapSound();
+                    ArcEffectManager.Instance.PlayTapSound(t.Timing);
             judgement.Advance(Taps, currentTiming, crossedTaps);
 			foreach (var t in crossedTaps)
 			{

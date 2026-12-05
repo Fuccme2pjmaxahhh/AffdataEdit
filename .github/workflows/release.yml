@@ -127,7 +127,26 @@ jobs:
           python Tools/Release/publish.py windows Build/Windows AffdataEdit.exe
           python Tools/Release/publish.py updater/windows "$RUNNER_TEMP/updater" AffdataEdit-Updater.exe
 
+  check-macos-ffmpeg:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: Assets/Editor/PreviewTools
+          lfs: true
+      - name: Run bundled FFmpeg on Apple Silicon
+        run: |
+          tool="$GITHUB_WORKSPACE/Assets/Editor/PreviewTools/ffmpeg"
+          test -x "$tool"
+          test "$(lipo -archs "$tool")" = arm64
+          codesign --verify --strict "$tool"
+          dd if=/dev/zero of="$RUNNER_TEMP/hits.f32" bs=384000 count=1
+          "$tool" -v error -f lavfi -i color=s=64x64:r=60 -f f32le -ar 48000 -ac 2 -i "$RUNNER_TEMP/hits.f32" \
+            -frames:v 60 -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart "$RUNNER_TEMP/preview.mp4"
+          "$tool" -v error -i "$RUNNER_TEMP/preview.mp4" -map 0:v -map 0:a -c copy -f null -
+
   build-macos:
+    needs: check-macos-ffmpeg
     runs-on: ubuntu-24.04
     env:
       R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}

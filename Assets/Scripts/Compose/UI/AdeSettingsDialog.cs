@@ -94,6 +94,7 @@ namespace Arcade.Compose
             if (Arcade.Audio.BassOutputSettings.IsWindows) AdeAudioOutputSettings.AddTo(compose);
             BuildSpectrumSetting(settings.Find("Wraper"));
             BuildHitTypeSetting(settings.Find("Wraper"));
+            BuildFullPlaybackSetting(settings.Find("Wraper"));
             BuildDisplayDelaySetting();
             BuildPasteTimingSetting(settings.Find("Wraper"));
             BuildTapWidthSetting(settings.Find("Wraper"));
@@ -258,6 +259,30 @@ namespace Arcade.Compose
             toggle.onValueChanged.AddListener(value =>
             {
                 compose.ArcadePreference.ShowJudgementDetails = value;
+                compose.SavePreferences();
+            });
+        }
+
+        private void BuildFullPlaybackSetting(Transform parent)
+        {
+            var compose = ArcadeComposeManager.Instance;
+            var template = compose.PlaybackSyncToggle.GetComponentInParent<HorizontalLayoutGroup>(true).transform;
+            var row = AdeUiKit.CloneRow(template, parent, "FullPlaybackResult");
+            row.GetComponentInChildren<TMP_Text>(true).text = "完整播放时显示结算动画";
+            var toggle = row.GetComponentInChildren<Toggle>(true);
+            toggle.SetIsOnWithoutNotify(compose.ArcadePreference.FullPlaybackResult);
+            toggle.onValueChanged.AddListener(value =>
+            {
+                compose.ArcadePreference.FullPlaybackResult = value;
+                compose.SavePreferences();
+            });
+            var recallRow = AdeUiKit.CloneRow(template, parent, "FullPlaybackRecallEffect");
+            recallRow.GetComponentInChildren<TMP_Text>(true).text = "完整播放末键使用 FR 特效";
+            var recallToggle = recallRow.GetComponentInChildren<Toggle>(true);
+            recallToggle.SetIsOnWithoutNotify(compose.ArcadePreference.FullPlaybackRecallEffect);
+            recallToggle.onValueChanged.AddListener(value =>
+            {
+                compose.ArcadePreference.FullPlaybackRecallEffect = value;
                 compose.SavePreferences();
             });
         }

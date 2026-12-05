@@ -5,8 +5,8 @@ macOS 正式版在 `AffdataEdit.app` 的同级目录保存这些文件，不写�
 `AffdataEdit-Updater` 保持现状。Unity Editor 使用项目根目录，与 `Assets/` 同级。
 设置弹窗中的“存储”页可以查看位置并打开所在文件夹。
 
-`settings.json` 保存通用、音量、网格、皮肤、快捷键、编辑器外观、Windows 音频输出、
-OBS 和实时同步偏好。写入临时文件并校验后原子替换，上一份保留为 `settings.json.bak`。
+`settings.json` 保存通用、音量、网格、皮肤、快捷键、编辑器外观、Windows 音频输出
+和实时同步偏好。写入临时文件并校验后原子替换，上一份保留为 `settings.json.bak`。
 
 登录状态单独保存在当前系统用户的数据目录，不放入可分享的设置文件：
 

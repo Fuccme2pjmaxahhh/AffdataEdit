@@ -17,6 +17,8 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
+from preview_bundle import check_preview_bundle
+
 
 def main():
     prefix, root, required = sys.argv[1].strip("/"), Path(sys.argv[2]), sys.argv[3]
@@ -50,6 +52,8 @@ def main():
         if prefix.endswith("macos") and path.stat().st_mode & 0o111:
             entry["executable"] = True
         entries.append(entry)
+
+    check_preview_bundle(prefix, root, entries)
 
     def ensure_object(entry):
         key = f"{prefix}/objects/{entry['sha256']}"

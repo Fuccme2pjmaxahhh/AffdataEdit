@@ -192,11 +192,20 @@ namespace Arcade.Gameplay
             progressFill.anchorMax = new Vector2(Mathf.Clamp01(fraction), 1);
             progressBar.SetActive(true);
         }
+        private float songGain = 1f;
+        internal void SetSongGain(float gain)
+        {
+            gain = Mathf.Clamp01(gain);
+            if (gain == songGain) return;
+            songGain = gain;
+            ApplyVolume();
+        }
         public void ApplyVolume()
         {
-            if (voice != null) BassNative.Check(BassNative.BASS_ChannelSetAttribute(voice.Handle, 2, BassAudio.MusicVolume), "music volume");
-            if (renderedVoice != null) BassNative.Check(BassNative.BASS_ChannelSetAttribute(renderedVoice.Handle, 2, BassAudio.MusicVolume), "music volume");
-            if (live != null) BassNative.Check(BassNative.BASS_ChannelSetAttribute(live.Voice.Handle, 2, BassAudio.MusicVolume), "music volume");
+            float volume = BassAudio.MusicVolume * songGain;
+            if (voice != null) BassNative.Check(BassNative.BASS_ChannelSetAttribute(voice.Handle, 2, volume), "music volume");
+            if (renderedVoice != null) BassNative.Check(BassNative.BASS_ChannelSetAttribute(renderedVoice.Handle, 2, volume), "music volume");
+            if (live != null) BassNative.Check(BassNative.BASS_ChannelSetAttribute(live.Voice.Handle, 2, volume), "music volume");
         }
         // Restarts live rendering at a pending seek position (a few milliseconds of rendering).
         private void EnsureLive()
@@ -253,6 +262,7 @@ namespace Arcade.Gameplay
         }
         private void Update()
         {
+            if (ArcGameplayManager.Instance && ArcGameplayManager.Instance.Exporting) return;
             int state = ActiveVoice == null ? 0 : BassNative.BASS_ChannelIsActive(ActiveVoice.Handle);
             SlowAudioCache.SetPlaybackState(state == 1 || state == 2 || scheduledStart >= 0, playBackSpeed);
             if (live != null && live.Failed)

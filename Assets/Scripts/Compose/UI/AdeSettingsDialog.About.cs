@@ -24,7 +24,7 @@ namespace Arcade.Compose
             AboutText("LAM0578、linwenxuan04 — 技术支持。\n感谢 Arcade、Arcade-plus、Arcade Alpha 及相关开源项目的所有贡献者。");
 
             AboutText("第三方组件与资源", true);
-            AboutText("Unity / TextMesh Pro / URP / Input System — 引擎、界面与渲染。\nUniTask、LitMotion、Newtonsoft.Json — 异步、动画与数据处理。\nBASS / BASS_FX / BASSOPUS、ManagedBass — 音频播放与处理。\nobs-websocket-dotnet、Websocket.Client — OBS 联动与网络连接。\nUnity Standalone File Browser（gkngkc 与贡献者）、Runtime OBJ Importer（Dummiesman）— 文件选择与模型导入。\nTabler Icons（Paweł Kuna）— UI 图标，MIT 许可。\nNoto Sans SC — 中文字体，SIL Open Font License 1.1。");
+            AboutText("Unity / TextMesh Pro / URP / Input System — 引擎、界面与渲染。\nUniTask、LitMotion、Newtonsoft.Json — 异步、动画与数据处理。\nBASS / BASS_FX / BASSOPUS、ManagedBass — 音频播放与处理。\nUnity Standalone File Browser（gkngkc 与贡献者）、Runtime OBJ Importer（Dummiesman）— 文件选择与模型导入。\nTabler Icons（Paweł Kuna）— UI 图标，MIT 许可。\nNoto Sans SC — 中文字体，SIL Open Font License 1.1。");
 
             AboutText("许可与资源署名", true);
             AboutText("项目代码主要采用 MIT 许可证。第三方代码、字体、图像和音频保留各自的许可与原作者权利；项目的 MIT 许可证不重新授权这些资源。\n部分游戏视听资源来自 lowiro 及参考项目的原作者，导入与适配不改变其权利归属。完整来源、致谢和许可说明见项目 README。");

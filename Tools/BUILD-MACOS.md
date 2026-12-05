@@ -10,6 +10,8 @@ Unity -batchmode -nographics -quit -projectPath "$PWD" -executeMethod MacCiBuild
 
 产物为 `Build/macOS/AffdataEdit.app`。构建使用 LZ4HC 无损压缩和 StrictMode，有错误或警告即失败。`release.yml` 的 macOS 任务调用同一入口并独立发布；该工作流由 master 推送或手动触发，普通 PR 不会自动执行发布。
 
+预览导出随包提供 Apple Silicon 版 FFmpeg，位于 `Contents/Resources/Data/StreamingAssets/PreviewTools/macOS/ffmpeg`。Unity 构建和发布均按 `Assets/Editor/PreviewTools/bundle.json` 校验 FFmpeg 与进程内插件的路径和 SHA-256。Unix 构建主机会将 Mac 工具和插件设为 `0755`，更新器按清单恢复执行权限。Windows 播放器单独打入 `PreviewTools/Win64/ffmpeg.exe`。
+
 Windows 和 macOS 均保留四套原有预设、基础菱形及隐藏选项，额外菱形图片和配置已从产品源码移除，不再分发扩展包。其他轨道、判定线、两侧装饰、Combo 颜色及用户自定义背景保持可用。资源由 `Application.streamingAssetsPath` 定位，兼容 `.app` 内的 StreamingAssets 路径；构建完成后无需再裁剪或修改应用包。
 
 加载页、皮肤选择及 songlist 导出使用共用代码。Windows 标题栏和最大化位置恢复使用平台条件编译，macOS 保留既有 Retina 分辨率处理。修改这些功能后，应分别验证 macOS 的窗口缩放、皮肤切换、预览时间选择和音频原生插件加载。

@@ -71,7 +71,8 @@ namespace Arcade.Gameplay
 			bool play = false;
 			while (next < timings.Count && timings[next] <= timing)
 			{
-				play = true;
+				if (game.Exporting) Arcade.Compose.Feature.PreviewAudioMix.Add(clip, BassAudio.Bus.Guide, timings[next], guide: true);
+                else play = true;
 				next++;
 			}
 			if (play) BassAudio.PlayOneShot(clip, BassAudio.Bus.Guide);
