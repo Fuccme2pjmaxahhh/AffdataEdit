@@ -32,6 +32,29 @@ namespace Arcade.Gameplay.Chart
 		public List<ArcTimingGroup> TimingGroups = new List<ArcTimingGroup>();
 		public int LastEventTiming = 0;
 
+        internal (long End, long LastHit) GetPlaybackEndTimes()
+        {
+            long chartEnd = 0;
+            long lastHit = long.MinValue;
+            void Include(int time, int tail, bool hit = true)
+            {
+                chartEnd = Math.Max(chartEnd, (long)time + tail);
+                if (hit) lastHit = Math.Max(lastHit, time);
+            }
+            foreach (var tap in Taps) if (!tap.NoInput()) Include(tap.Timing, 120);
+            foreach (var hold in Holds) if (!hold.NoInput()) Include(hold.EndTiming, 500);
+            foreach (var slide in Slides) if (!slide.NoInput()) Include(slide.EndTiming, 500);
+            foreach (var arc in Arcs)
+            {
+                if (arc.NoInput()) continue;
+                if (!arc.Designant) Include(arc.EndTiming, 500, !arc.IsVoid);
+                foreach (var tap in arc.ArcTaps) Include(tap.Timing, 120);
+            }
+            foreach (var camera in Cameras) if (!camera.NoInput()) Include(camera.Timing, 120, false);
+            foreach (var control in SceneControl) if (!control.NoInput()) Include(control.Timing, 120, false);
+            return (chartEnd, lastHit);
+        }
+
 		public ArcChart(RawAffChart raw)
 		{
 			AudioOffset = raw.AudioOffset;

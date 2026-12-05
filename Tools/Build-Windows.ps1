@@ -109,6 +109,10 @@ try {
         Wait-Process -Id $taskProcess.ProcessId -Timeout 10 -ErrorAction SilentlyContinue
     }
     # No /MIR here: never delete user settings, charts or backgrounds in the installed app.
+    $taskPreviousManifest = Join-Path $taskDestination 'AffdataEdit_Data\ScriptingAssemblies.json'
+    $taskPreviousAssemblies = if (Test-Path -LiteralPath $taskPreviousManifest -PathType Leaf) {
+        (Get-Content -Raw -LiteralPath $taskPreviousManifest | ConvertFrom-Json).names
+    }
     & robocopy $taskPlayer $taskDestination /E /XJ /R:1 /W:1 /NFL /NDL /NJH /NJS /NP
     if ($LASTEXITCODE -ge 8) { throw "Publishing failed (robocopy $LASTEXITCODE). See $taskLog" }
     $sourceHash = Get-BuildSha256 (Join-Path $taskPlayer 'AffdataEdit_Data\Managed\Arcade.dll')
@@ -136,6 +140,15 @@ try {
         $script:taskRetiredCount++
     }
     $taskData = Join-Path $taskDestination 'AffdataEdit_Data'
+    foreach ($taskAssembly in $taskPreviousAssemblies) {
+        if ($taskAssembly -notmatch '^[\w.-]+\.dll$') { continue }
+        $taskRelative = Join-Path 'AffdataEdit_Data\Managed' $taskAssembly
+        $taskOldAssembly = Join-Path $taskDestination $taskRelative
+        if ((Test-Path -LiteralPath $taskOldAssembly -PathType Leaf) -and
+            -not (Test-Path -LiteralPath (Join-Path $taskPlayer $taskRelative))) {
+            Save-RetiredPlayerFile $taskOldAssembly
+        }
+    }
     foreach ($taskOldFile in Get-ChildItem -LiteralPath $taskData -File) {
         if ($taskOldFile.Name -match '^(?:globalgamemanagers(?:\.assets)?|resources\.assets|sharedassets\d+\.assets|level\d+)(?:\.resS|\.resource)?$|^data\.unity3d$') {
             if (-not (Test-Path -LiteralPath (Join-Path $taskPlayer ('AffdataEdit_Data\' + $taskOldFile.Name)))) {
@@ -144,6 +157,10 @@ try {
         }
     }
     if ($taskRetiredCount -gt 0) { Write-Host "Archived $taskRetiredCount obsolete bundled files: $taskRetiredRoot" }
+    if (-not ('Arcade.Compose.AdeWindowsShellIcon' -as [type])) {
+        Add-Type -Path (Join-Path $taskProjectRoot 'Assets/Scripts/Compose/Util/AdeWindowsShellIcon.cs')
+    }
+    [Arcade.Compose.AdeWindowsShellIcon]::Refresh($taskExe)
     Write-Host ('Build complete in {0:N1}s: {1}' -f $taskTimer.Elapsed.TotalSeconds, $taskExe)
 }
 finally {

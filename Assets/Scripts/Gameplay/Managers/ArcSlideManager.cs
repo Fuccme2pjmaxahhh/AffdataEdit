@@ -213,8 +213,8 @@ namespace Arcade.Gameplay
                     && (slide.IsGroupHead && CrossedSoundHead(slide.Timing, soundNow, game.IsPlaying)
                         || startedPlaying && hit))
                 {
-                    if (slide.IsFloor) ArcEffectManager.Instance.PlayTapSound();
-                    else ArcEffectManager.Instance.PlayArcSound();
+                    if (slide.IsFloor) ArcEffectManager.Instance.PlayTapSound(slide.Timing);
+                    else ArcEffectManager.Instance.PlayArcSound(slide.Timing);
                 }
                 // Match Play: noinput still consumes passed geometry unless noclip is set.
                 // Presentation is performed below only for visible time intervals.

@@ -112,6 +112,7 @@ namespace Arcade.Compose
 		private long coverSize, coverModifiedTicks;
 
 		private bool loading;
+		private readonly AdeChartLoadShutter chartLoadShutter = new AdeChartLoadShutter();
 		private FileSystemWatcher watcher = new FileSystemWatcher();
         private readonly object chartFileLock = new object();
         private string savedChartPath, pendingReloadPath;
@@ -241,6 +242,7 @@ namespace Arcade.Compose
 
         private void OnDestroy()
         {
+            chartLoadShutter.Dispose();
             Application.wantsToQuit -= OnWantsToQuit;
             watcher.EnableRaisingEvents = false;
             watcher.Changed -= OnWatcherChanged;
@@ -270,7 +272,7 @@ namespace Arcade.Compose
 		private void Update()
 		{
 			FinishSaves(false);
-            if (!loading)
+            if (!loading && !(ArcGameplayManager.Instance && ArcGameplayManager.Instance.Exporting))
             {
                 string path = System.Threading.Interlocked.Exchange(ref pendingReloadPath, null);
                 if (path != null && watcher.EnableRaisingEvents && CurrentProjectFolder != null
@@ -324,7 +326,7 @@ namespace Arcade.Compose
 			if (!HasUnsavedChart) return true;
 			if (!unsavedDialog)
 			{
-				unsavedDialog = AdeUiKit.CloneDialog(AdeObsManager.Instance.OBSDialog, "UnsavedChartDialog");
+				unsavedDialog = AdeUiKit.CloneDialog(AdeDialogManager.Instance.FormTemplate, "UnsavedChartDialog");
 				unsavedDialog.Title.text = "谱面未保存";
 				unsavedHint = AdeUiKit.CreateLabelRow(AdeUiKit.Content(unsavedDialog),
 					AdeBasicSingleDialogContent.Instance.Content.transform, "");
@@ -611,7 +613,7 @@ namespace Arcade.Compose
 			{
 				FinishSaves(true);
 				if (!await ConfirmTransitionAsync(action)) return false;
-				await AdeShutterManager.Instance.CloseAsync(destroyCancellationToken);
+				await chartLoadShutter.CloseAsync(destroyCancellationToken);
 				try
 				{
 					if (autosaving) await UniTask.WaitUntil(() => !autosaving, cancellationToken: destroyCancellationToken);
@@ -624,9 +626,13 @@ namespace Arcade.Compose
 					AdeBasicSingleDialogContent.Instance.Show(ex.Message, "加载失败");
 					return false;
 				}
-				finally { await AdeShutterManager.Instance.OpenAsync(destroyCancellationToken); }
+				finally { await chartLoadShutter.OpenAsync(destroyCancellationToken); }
 			}
-			finally { loading = false; }
+			finally
+			{
+				chartLoadShutter.Hide();
+				loading = false;
+			}
 		}
 
 		public void ReloadChart()
@@ -922,7 +928,6 @@ namespace Arcade.Compose
 			AdeOperationManager.Instance.CancelOngoingOperation();
 			AdeSelectionManager.Instance.DeselectAllNotes();
 			ArcadeComposeManager.Instance.Pause();
-			AdeObsManager.Instance.ForceStopRecording();
 			AdeCommandManager.Instance.Clear();
 
 			float rawBaseBpm = useDifficultyAudio ?
@@ -937,7 +942,6 @@ namespace Arcade.Compose
 			chartAudio = audio;
 			audioOverrided = useDifficultyAudio;
 			AdeTimingSlider.Instance.Enable = true;
-			AdeTimingSlider.Instance.Length = (int)(audio.length * 1000);
 			CurrentDifficulty = difficulty;
 
 			string rating = CurrentProjectMetadata.Difficulties[CurrentDifficulty]?.Rating;

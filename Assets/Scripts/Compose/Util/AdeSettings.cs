@@ -43,7 +43,6 @@ namespace Arcade.Compose
             new Entry("AdeSoundDialog", "sound", typeof(SoundPreferences), "Sound.json"),
             new Entry("AdeGridManager", "grid", typeof(CustomGrid), "Grid.json"),
             new Entry("AdeSkinDialog", "skin", typeof(SkinPreference), "Skin.json"),
-            new Entry("AdeOBSDialog", "obs", typeof(OBSPreferences), "OBS.json"),
             new Entry("hotkeyRebinding", "hotkeys", typeof(JObject)),
             new Entry(AdeHotkeyPresets.SettingsKey, "hotkeyPresets", typeof(JObject)),
             new Entry("AffdataEdit.DarkUi", "darkMode", typeof(int)),

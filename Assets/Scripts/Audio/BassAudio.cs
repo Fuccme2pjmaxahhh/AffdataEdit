@@ -34,14 +34,14 @@ namespace Arcade.Audio
 
         internal static event System.Action ShuttingDown;
 
-        public enum Bus { Effect, Music, Guide, ChartSfx }
+        public enum Bus { Effect, Music, Guide, ChartSfx, Presentation }
         public static double Clock => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
         // Volumes range 0.0-2.0 like AffdataPlay; BASS amplifies above 1.
         public const float MaxVolume = 2;
         public static float MusicVolume { get => musicVolume; set { musicVolume = Mathf.Clamp(value, 0, MaxVolume); Gameplay.ArcAudioManager.Instance?.ApplyVolume(); } }
         public static float EffectVolume { get => effectVolume; set => effectVolume = Mathf.Clamp(value, 0, MaxVolume); }
         public static float GuideVolume { get => guideVolume; set => guideVolume = Mathf.Clamp(value, 0, MaxVolume); }
-        private static float Volume(Bus bus) => bus == Bus.Music || bus == Bus.ChartSfx ? musicVolume : bus == Bus.Guide ? guideVolume : effectVolume;
+        private static float Volume(Bus bus) => bus == Bus.Music || bus == Bus.ChartSfx || bus == Bus.Presentation ? musicVolume : bus == Bus.Guide ? guideVolume : effectVolume;
 
         // Measured delay (ms) from starting a stream to it being heard on this device and output setup. BASS
         // measures it once per start (it varies a little between launches and with the output settings).
@@ -102,9 +102,16 @@ namespace Arcade.Audio
         {
             // Stopping the song stream alone leaves independent sample channels playing.
             foreach (var voice in voices)
-                if (voice.Value != Bus.Music && !BassNative.BASS_ChannelStop(voice.Key))
+                if (voice.Value != Bus.Music && voice.Value != Bus.Presentation && !BassNative.BASS_ChannelStop(voice.Key))
                     // One-shot channels may already have finished and been freed.
                     BassNative.Check(BassNative.BASS_ChannelIsActive(voice.Key) == 0, "stop chart sound");
+        }
+
+        internal static void StopPresentationSounds()
+        {
+            foreach (var voice in voices)
+                if (voice.Value == Bus.Presentation && !BassNative.BASS_ChannelStop(voice.Key))
+                    BassNative.Check(BassNative.BASS_ChannelIsActive(voice.Key) == 0, "stop playback transition");
         }
 
         internal static void ReleaseSample(BassClip clip)

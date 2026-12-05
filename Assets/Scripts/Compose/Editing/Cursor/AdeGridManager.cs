@@ -399,7 +399,7 @@ namespace Arcade.Compose
 		}
 		internal void SubmitGrid(ArcNoteRenderer renderer, Camera camera)
 		{
-			if (!isActiveAndEnabled) return;
+			if (!isActiveAndEnabled || ArcadeComposeManager.Instance.FullPlayback.Active) return;
 			float xEdgePos = 8.5f * (1 + ArcTimingManager.Instance.BeatlineEnwidenRatio * 0.5f);
 			if (EnableBeatline && (camera.cullingMask & (1 << BeatlinePrefab.layer)) != 0)
 			{

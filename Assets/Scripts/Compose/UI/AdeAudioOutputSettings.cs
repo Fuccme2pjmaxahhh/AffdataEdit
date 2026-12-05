@@ -36,7 +36,7 @@ namespace Arcade.Compose
 			hintSize.preferredHeight = -1;
 		}
 
-		private static Dropdown AddDropdown(Transform template, Transform content, string name, string caption, int index, List<string> options, int selected)
+		internal static Dropdown AddDropdown(Transform template, Transform content, string name, string caption, int index, List<string> options, int selected)
 		{
 			GameObject row = AdeUiKit.CloneRow(template, content, name);
 			row.transform.SetSiblingIndex(index);

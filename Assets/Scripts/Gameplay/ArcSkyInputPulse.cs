@@ -35,7 +35,7 @@ namespace Arcade.Gameplay
 			{
 				float bpm = Mathf.Max(50, Mathf.Abs(ArcTimingManager.Instance.CalculateBpmByTiming(game.ChartTiming, null)));
 				float interval = 120f / bpm;
-				float phase = Mathf.Repeat(Time.time, interval) / interval;
+				float phase = Mathf.Repeat(game.Exporting ? game.ExportSeconds : Time.time, interval) / interval;
 				float rise = 0.3f;
 				pulse = phase < rise
 					? Mathf.Lerp(LowAlpha, 1, phase / rise)

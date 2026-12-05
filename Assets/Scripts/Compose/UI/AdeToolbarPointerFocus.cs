@@ -39,12 +39,13 @@ namespace Arcade.Compose
                 case "FileWatch": return "谱面文件实时同步";
                 case "SaveMode": return "保存模式";
                 case "Folder": return "打开谱面文件夹";
-                case "Auto": return "自动播放";
+                case "Auto": return "自动打击";
+                case "FullPlayback": return "完整播放";
                 case "CloudRealtime": return "云端实时同步";
                 case "CloudSave": return "保存到云端";
                 case "Camera": return "自由相机";
                 case "Setting": return "设置";
-                case "OBS": return "录制模式";
+                case "PreviewExport": return "导出预览视频";
                 case "Grid": return "网格设置";
                 case "Feedback": return "应用反馈";
                 case "Volume": return "音量设置";

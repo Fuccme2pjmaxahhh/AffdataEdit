@@ -37,6 +37,14 @@ namespace Arcade.Gameplay
 
 		public bool Auto { get; set; }
 		public bool IsPlaying { get; set; }
+        internal bool Exporting { get; set; }
+        internal float ExportSeconds { get; private set; }
+        internal void SetExportFrame(int frame, int manualDelay, int musicAt = 3000)
+        {
+            // Device buffers and the preview speed affect live output only.
+            ExportSeconds = Mathf.Max(0, frame / 60f + (3000 - musicAt) / 1000f);
+            audioTiming = (float)(frame / 60.0 - (musicAt + (double)GlobalAudioOffset + manualDelay) / 1000.0);
+        }
 		// Explicit seeks invalidate click cycling; normal playback advances without changing this.
 		public uint SeekVersion { get; private set; }
 		private float audioTiming;
@@ -78,7 +86,7 @@ namespace Arcade.Gameplay
 		// later than the music, while hit sounds keep firing on the music's time (SoundChartTiming).
 		public int DisplayDelay { get; set; }
 		// In chart time: the timeline runs at the playback speed.
-		public int DisplayDelayChart => Mathf.RoundToInt(DisplayDelay * (ArcAudioManager.Instance ? ArcAudioManager.Instance.PlayBackSpeed : 1));
+		public int DisplayDelayChart => Exporting ? Arcade.Compose.ArcadeComposeManager.Instance.ArcadePreference.DisplayDelay : Mathf.RoundToInt(DisplayDelay * (ArcAudioManager.Instance ? ArcAudioManager.Instance.PlayBackSpeed : 1));
 		// Chart time to trigger hit sounds at: the drawn time plus the visual delay, so sounds stay on the music.
 		public int SoundChartTiming => ChartTiming + DisplayDelayChart;
 		public int ChartTiming
@@ -93,6 +101,15 @@ namespace Arcade.Gameplay
 			}
 		}
 		public int Length { get; private set; }
+        private long? playerChartEnd;
+        internal long ProgressLength => playerChartEnd ?? Length;
+
+        internal void SetPlayerTimeline(bool player)
+        {
+            playerChartEnd = null;
+            if (player && Chart != null && ArcScoreManager.Instance.HasScoringNotes(Chart))
+                playerChartEnd = Chart.GetPlaybackEndTimes().End;
+        }
 
 		public int AllBeginChartTiming
 		{
@@ -154,6 +171,7 @@ namespace Arcade.Gameplay
 
 		private void Update()
 		{
+			if (Exporting) return;
 			double now = BassAudio.Clock;
 			AdvancePlaybackClock(now, IsPlaying ? ArcAudioManager.Instance.PlayBackSpeed : 1);
 			if (IsPlaying)
@@ -168,7 +186,7 @@ namespace Arcade.Gameplay
 				if (EnablePlaybackSync && clip && AudioTimingWithoutGlobalOffset < clip.length) SyncToMusic();
 			}
 			syncWasPlaying = IsPlaying;
-			if (AudioTiming > Length)
+			if (AudioTiming > Length && AudioTiming > ProgressLength && !(Arcade.Compose.ArcadeComposeManager.Instance?.FullPlayback?.Active ?? false))
 			{
 				OnMusicFinished.Invoke();
 				Stop();
@@ -237,6 +255,8 @@ namespace Arcade.Gameplay
 			ArcCameraManager.Instance.Load(chart.Cameras);
 			ArcSceneControlManager.Instance.Load(chart.SceneControl);
 
+            var compose = Arcade.Compose.ArcadeComposeManager.Instance;
+            SetPlayerTimeline(compose && !compose.IsEditorMode);
 			OnChartLoad.Invoke();
 			return true;
 		}
@@ -254,6 +274,7 @@ namespace Arcade.Gameplay
 			ArcCameraManager.Instance.Clean();
 			ArcSceneControlManager.Instance.Clean();
             ArcEffectManager.Instance?.ReleaseChartMemory();
+            playerChartEnd = null;
 			Chart = null;
 			Length = 0;
 		}
@@ -308,14 +329,24 @@ namespace Arcade.Gameplay
 		}
 		public void PlayDelayed()
 		{
+			PrepareDelayed();
+			StartPreparedPlayback(0);
+		}
+
+		internal void StartPreparedPlayback(float secondsLate)
+		{
+			AudioTimingWithoutGlobalOffset = -3 + secondsLate * ArcAudioManager.Instance.PlayBackSpeed;
+			Play();
+		}
+
+		internal void PrepareDelayed()
+		{
 			SeekVersion++;
 			AudioTimingWithoutGlobalOffset = -3f;
-			ResetJudge();
 			ArcAudioManager.Instance.Stop();
 			ArcAudioManager.Instance.Timing = 0;
-			ArcAudioManager.Instance.PlayDelayed(3 / ArcAudioManager.Instance.PlayBackSpeed);
-			lastDspTime = BassAudio.Clock;
-			IsPlaying = true;
+			IsPlaying = false;
+			ResetJudge();
 		}
 
 		public void Play()

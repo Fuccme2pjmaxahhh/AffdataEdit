@@ -59,12 +59,7 @@ namespace Arcade.Compose
             string folder = project.CurrentProjectFolder;
             try
             {
-                AdeToast.Instance.Show("导出 songlist：点击预览起点，再点击终点；Esc 取消");
-                var progress = Cysharp.Threading.Tasks.Progress.Create<int>(_ => { });
-                int start = await AdeCursorManager.Instance.SelectTiming(progress, token, timingForArc: true);
-                AdeToast.Instance.Show("请选择预览终点；Esc 取消");
-                int end = await AdeCursorManager.Instance.SelectTiming(progress, token, timingForArc: true);
-                token.ThrowIfCancellationRequested();
+                var (start, end) = await SelectRange("导出 songlist", token);
                 if (folder != project.CurrentProjectFolder) return;
                 var (side, background) = Scene();
                 JObject song = AdeSongListExporter.Build(project.CurrentProjectMetadata, folder, start, end,
@@ -78,6 +73,17 @@ namespace Arcade.Compose
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException
                 || error is ArgumentException || error is JsonException)
             { AdeBasicSingleDialogContent.Instance.Show(error.Message, "导出失败"); }
+        }
+
+        internal static async UniTask<(int first, int second)> SelectRange(string purpose, CancellationToken token)
+        {
+            AdeToast.Instance.Show(purpose + "：点击片段起点，再点击终点；Esc 取消");
+            var progress = Cysharp.Threading.Tasks.Progress.Create<int>(_ => { });
+            int first = await AdeCursorManager.Instance.SelectTiming(progress, token, timingForArc: true);
+            AdeToast.Instance.Show("请选择片段终点；Esc 取消");
+            int second = await AdeCursorManager.Instance.SelectTiming(progress, token, timingForArc: true);
+            token.ThrowIfCancellationRequested();
+            return (first, second);
         }
 
         // The scene side and background that songlist side/bg default to.
@@ -108,7 +114,7 @@ namespace Arcade.Compose
         {
             if (!overwriteDialog)
             {
-                overwriteDialog = AdeUiKit.CloneDialog(Feature.AdeObsManager.Instance.OBSDialog, "ExportSongListDialog");
+                overwriteDialog = AdeUiKit.CloneDialog(AdeDialogManager.Instance.FormTemplate, "ExportSongListDialog");
                 overwriteDialog.Title.text = "导出 songlist";
                 overwriteDialog.LeftButtonText.text = "覆盖导出";
                 overwriteDialog.RightButtonText.text = "取消";

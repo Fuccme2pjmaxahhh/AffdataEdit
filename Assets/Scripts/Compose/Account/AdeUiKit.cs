@@ -40,7 +40,6 @@ namespace Arcade.Compose
 			dialog.GetComponentInChildren<AdeAutoResizeScrollView>(true).max = height;
 		}
 
-		// Finds a row inside a scene dialog, e.g. "Address" in the OBS dialog.
 		public static Transform FindRow(AdeDialog dialog, string name)
 		{
 			foreach (Transform child in dialog.GetComponentsInChildren<Transform>(true))
@@ -134,7 +133,7 @@ namespace Arcade.Compose
 					continue;
 				Object.DestroyImmediate(behaviour);
 			}
-			// Source dialogs may have disabled their buttons (e.g. OBS while disconnected).
+			// Source dialogs may have disabled their buttons.
 			foreach (Button button in root.GetComponentsInChildren<Button>(true))
 			{
 				button.onClick = new Button.ButtonClickedEvent();

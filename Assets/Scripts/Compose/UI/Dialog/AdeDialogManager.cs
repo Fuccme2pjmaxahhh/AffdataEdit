@@ -51,6 +51,7 @@ namespace Arcade.Compose
 		private static void ResetStaticState() => Instance = null;
 
 		public Transform Opening, Closed;
+		public AdeDualDialog FormTemplate;
 
 		private const float TransitionDuration = 0.25f, ClosedScale = 0.96f; // centred dialogs grow in from 96%
 		private readonly Dictionary<AdeDialog, MotionHandle> motions = new Dictionary<AdeDialog, MotionHandle>();

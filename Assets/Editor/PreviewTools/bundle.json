@@ -1,0 +1,34 @@
+{
+  "windows": [
+    {
+      "source": "Editor/PreviewTools/ffmpeg.exe",
+      "path": "AffdataEdit_Data/StreamingAssets/PreviewTools/Win64/ffmpeg.exe"
+    },
+    {
+      "source": "Plugins/PreviewEncoder/AffPreviewNvenc.dll",
+      "path": "AffdataEdit_Data/Plugins/x86_64/AffPreviewNvenc.dll"
+    },
+    {
+      "source": "Plugins/PreviewEncoder/avcodec-ae-62.dll",
+      "path": "AffdataEdit_Data/Plugins/x86_64/avcodec-ae-62.dll"
+    },
+    {
+      "source": "Plugins/PreviewEncoder/avformat-ae-62.dll",
+      "path": "AffdataEdit_Data/Plugins/x86_64/avformat-ae-62.dll"
+    },
+    {
+      "source": "Plugins/PreviewEncoder/avutil-ae-60.dll",
+      "path": "AffdataEdit_Data/Plugins/x86_64/avutil-ae-60.dll"
+    }
+  ],
+  "macos": [
+    {
+      "source": "Editor/PreviewTools/ffmpeg",
+      "path": "AffdataEdit.app/Contents/Resources/Data/StreamingAssets/PreviewTools/macOS/ffmpeg"
+    },
+    {
+      "source": "Plugins/PreviewEncoder/macOS/libAffPreviewVideoToolbox.dylib",
+      "path": "AffdataEdit.app/Contents/PlugIns/libAffPreviewVideoToolbox.dylib"
+    }
+  ]
+}

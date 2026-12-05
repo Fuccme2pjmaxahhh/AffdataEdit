@@ -34,6 +34,8 @@ namespace Arcade.Compose
         public bool EnableTapWidthEditing = false;
 		public bool ShowSpectrum = false;
 		public bool ShowJudgementDetails = false;
+		public bool FullPlaybackResult = true;
+		public bool FullPlaybackRecallEffect;
         public bool LowPrecisionArcAndSlide = false;
         public bool LegacyArcGroupSelection = false;
         public const int AllArcColors = 0b11111; // Bits follow the blue/red/green/gray/black color IDs.
@@ -97,6 +99,7 @@ namespace Arcade.Compose
 		public const Ease ToPlayerModeEase = Ease.InCubic;
 
 		public bool IsEditorMode { get; set; } = true;
+		internal AdeFullPlayback FullPlayback { get; private set; }
         public bool IsPlaybackPaused => !IsEditorMode && GameplayManager && !GameplayManager.IsPlaying;
 
 		// AA keeps the projection aspect while reserving a uniform 5% editor border.
@@ -137,6 +140,7 @@ namespace Arcade.Compose
 		public InputField GlobalAudioOffsetInput;
 
 		private bool switchingMode = false;
+		internal bool SwitchingMode => switchingMode;
 		private readonly CompositeMotionHandle modeSwitchMotions = new CompositeMotionHandle(5);
 		private int playShotTiming = 0;
 		private bool previewing = false;
@@ -145,6 +149,14 @@ namespace Arcade.Compose
 		private void Awake()
 		{
 			Instance = this;
+			FullPlayback = gameObject.AddComponent<AdeFullPlayback>();
+			gameObject.AddComponent<Feature.AdePreviewExport>();
+#if AFFDATA_LOCAL_ONLY
+			// The shared scene includes toolbar buttons even when their cloud handlers are excluded.
+			Destroy(LeftBarView.Find("Top/CloudSave")?.gameObject);
+			Destroy(LeftBarView.Find("Top/CloudRealtime")?.gameObject);
+			Destroy(RightBarView.Find("Account")?.gameObject);
+#endif
 			Version.text = Application.version;
 			CultureInfo.CurrentCulture = new CultureInfo("zh-Hans");
 		}
@@ -321,6 +333,7 @@ namespace Arcade.Compose
 
 		private void Update()
 		{
+			if ((GameplayManager && GameplayManager.Exporting) || FullPlayback.InTransition) return;
 			// AUTO keeps its own tint, so repaint it with the new preset's accent after a theme change.
 			if (autoThemeRevision != AdeUiTheme.Revision && AutoButton && ArcGameplayManager.Instance)
 			{
@@ -423,7 +436,9 @@ namespace Arcade.Compose
 			GameplayManager.ResetJudge();
 		}
 
-		public void Play()
+		public void Play() => EnterPlayer(true);
+
+		internal void EnterPlayer(bool playImmediately)
 		{
 			if (AdeProjectManager.Instance.CurrentProjectMetadata == null || !ArcGameplayManager.Instance.IsLoaded)
 			{
@@ -434,14 +449,10 @@ namespace Arcade.Compose
 			if (switchingMode) return;
 			switchingMode = true;
 
-			GameplayManager.Play();
+			if (playImmediately) GameplayManager.Play();
 			AnimateModeSwitch(false);
 
-			PauseButtonImage.sprite = PausePause;
-			PauseButton.spriteState = new SpriteState() { pressedSprite = PausePausePressed };
-			InfoCanvasGroup.interactable = false;
-
-			TimingSliderHandle.sprite = GlowSliderSprite;
+			SetPlayerHud(true);
 
 			// Keep a prepared Hold/Arc edit alive while previewing; cursor pickers pause in player mode.
 			if (!AdeOperationManager.Instance.HasOngoingOperation)
@@ -451,17 +462,23 @@ namespace Arcade.Compose
 		}
 		public void Pause()
 		{
+			if (FullPlayback && FullPlayback.Active)
+			{
+				FullPlayback.Cancel();
+				modeSwitchMotions.Complete();
+			}
+			LeavePlayer();
+		}
+
+		internal void LeavePlayer()
+		{
 			if (switchingMode) return;
 			switchingMode = true;
 
 			GameplayManager.Pause();
 			AnimateModeSwitch(true);
 
-			PauseButtonImage.sprite = PausePlay;
-			PauseButton.spriteState = new SpriteState() { pressedSprite = PausePlayPressed };
-			InfoCanvasGroup.interactable = true;
-
-			TimingSliderHandle.sprite = DefaultSliderSprite;
+			SetPlayerHud(false);
 
 			IsEditorMode = true;
 		}
@@ -493,7 +510,7 @@ namespace Arcade.Compose
 
 		public void OnPauseClicked()
 		{
-            if (switchingMode) return;
+            if (switchingMode || FullPlayback.InTransition) return;
             if (IsEditorMode)
             {
                 GameplayManager.ResetJudge();
@@ -508,6 +525,27 @@ namespace Arcade.Compose
             if (!GameplayManager.IsLoaded) return;
             if (GameplayManager.IsPlaying) GameplayManager.Pause(false);
             else GameplayManager.Play();
+        }
+
+        internal void SetExportView(bool exporting)
+        {
+            modeSwitchMotions.Complete();
+            IsEditorMode = !exporting;
+            hudPlayerBlend = exporting ? 1 : 0;
+            GameplayViewRect = exporting ? new Rect(0, 0, 1, 1) : EditorModeGameplayCameraRect;
+            marqueeActive = false;
+            marqueeTime = 0;
+            SetPlayerHud(exporting);
+        }
+
+        private void SetPlayerHud(bool playing)
+        {
+            PauseButtonImage.sprite = playing ? PausePause : PausePlay;
+            PauseButton.spriteState = new SpriteState { pressedSprite = playing ? PausePausePressed : PausePlayPressed };
+            InfoCanvasGroup.interactable = !playing;
+            TimingSliderHandle.sprite = playing ? GlowSliderSprite : DefaultSliderSprite;
+            GameplayManager.SetPlayerTimeline(playing);
+            AdeTimingSlider.Instance.SetPlayerMode(playing);
         }
 
         private float hudPlayerBlend;
@@ -558,6 +596,7 @@ namespace Arcade.Compose
                 // Measure where the window actually cuts the panel instead of assuming the
                 // 30-unit offset; the gameplay camera's projection also moves this edge.
                 float shift = VisibleHudRight(rect, -30 * hudPlayerBlend);
+                AdeTimingSlider.Instance.AlignRight(shift);
                 hudDifficulties.anchoredPosition = new Vector2(-284 + shift, hudDifficulties.anchoredPosition.y);
                 if (hudDifficultyCut) hudDifficultyCut.anchoredPosition = new Vector2(shift, hudDifficultyCut.anchoredPosition.y);
                 // Centre the rating between the cut's near (upper) slant corner, 111.5 units
@@ -599,7 +638,7 @@ namespace Arcade.Compose
             if (play)
             {
                 if (!marqueeActive) marqueeTime = 0;
-                marqueeTime += Time.unscaledDeltaTime;
+                marqueeTime += GameplayManager.Exporting ? 1f / 60 : Time.unscaledDeltaTime;
             }
             else if (!marqueeActive) return;
             marqueeActive = play;

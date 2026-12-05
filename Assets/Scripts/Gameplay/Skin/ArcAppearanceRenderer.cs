@@ -252,7 +252,7 @@ namespace Arcade.Gameplay
                 diamondNode.anchoredPosition = new Vector2(0, -offset);
             }
             // Scalar pulse, no tweens, coroutines, allocations or intermediate render targets.
-            float pulse = Mathf.PingPong(Time.time / .7f, 1);
+            float pulse = Mathf.PingPong((game && game.Exporting ? game.ExportSeconds : Time.time) / .7f, 1);
             float alpha = Mathf.Lerp(diamondConfig.MinOpacity, diamondConfig.MaxOpacity, pulse) / 255f;
             if (!Mathf.Approximately(alpha, lastDiamondAlpha)) { diamondMaterial.SetFloat("_Alpha", alpha); lastDiamondAlpha = alpha; }
         }

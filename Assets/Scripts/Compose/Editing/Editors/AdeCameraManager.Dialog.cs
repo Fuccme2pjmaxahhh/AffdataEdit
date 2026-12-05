@@ -39,7 +39,7 @@ namespace Arcade.Compose
 			freeCameraDialog.ButtonText.text = "关闭";
 			AdeUiKit.SetOnClick(freeCameraDialog.CompleteButton, freeCameraDialog.Close);
 			var content = AdeUiKit.Content(freeCameraDialog);
-			var template = AdeUiKit.FindRow(Feature.AdeObsManager.Instance.OBSDialog, "Address");
+			var template = AdeUiKit.FindRow(AdeDialogManager.Instance.FormTemplate, "InputTemplate");
 			AdeUiKit.CreateLabelRow(content, template.GetComponentInChildren<TMP_Text>(true).transform,
 				"WASD 移动，Shift 加速，中键转向，中键＋滚轮调速。\n位置、旋转修改后立即生效；再次切换视角退出自由相机。");
 			TMP_InputField Field(string title, System.Action<float> apply)

@@ -83,7 +83,7 @@ namespace Arcade.Gameplay
 					rollElapsed = 0;
 				}
 			}
-			rollElapsed = Mathf.Min(ScoreRollSeconds, rollElapsed + Time.unscaledDeltaTime);
+			rollElapsed = Mathf.Min(ScoreRollSeconds, rollElapsed + (ArcGameplayManager.Instance.Exporting ? 1f / 60 : Time.unscaledDeltaTime));
 			rollValue = rollStart + (rollTarget - rollStart) * (rollElapsed / ScoreRollSeconds);
 			return (int)Math.Round(rollValue);
 		}
@@ -93,6 +93,12 @@ namespace Arcade.Gameplay
 			rollStart = rollTarget = rollValue = value;
 			rollElapsed = ScoreRollSeconds;
 		}
+
+        internal bool HasScoringNotes(ArcChart chart)
+        {
+            if (cachedChart != chart || scoreDirty) RebuildScoreCache(chart);
+            return singleScore > 0;
+        }
 
 		private void RebuildScoreCache(ArcChart chart)
 		{

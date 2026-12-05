@@ -113,9 +113,10 @@ namespace Arcade.Compose
 
 		private bool MenuBlocksHotkey(InputAction action)
 		{
+			if (ArcadeComposeManager.Instance && ArcadeComposeManager.Instance.FullPlayback.InTransition) return true;
 			// Keep editing commands blocked by the menu, but allow playback while
 			// holding right mouse. Compare actions so user-rebound keys work too.
-			return AdeMarkingMenuManager.BlocksEditorInput
+			return (Arcade.Gameplay.ArcGameplayManager.Instance && Arcade.Gameplay.ArcGameplayManager.Instance.Exporting) || AdeMarkingMenuManager.BlocksEditorInput
 				&& action != Hotkeys.PlayWhenHolding && action != Hotkeys.PlayOrPause;
 		}
 

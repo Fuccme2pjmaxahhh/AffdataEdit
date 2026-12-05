@@ -1,0 +1,12 @@
+AffdataEdit hardware preview export
+
+The Windows shared FFmpeg libraries and the Apple Silicon plug-in use FFmpeg 8.1.2 under LGPL 2.1 or later. The Mac plug-in links the FFmpeg libraries statically and uses the system VideoToolbox framework. The complete bridge source and corresponding FFmpeg source are distributed in Sources with scripts for rebuilding and relinking. Each platform includes its own stand-alone FFmpeg executable under GPL 2 or later, with x264 linked statically. The NVIDIA interface headers, AMD AMF headers and Intel oneVPL dispatcher include their respective licenses in the source archives.
+
+FFmpeg: https://ffmpeg.org/releases/ffmpeg-8.1.2.tar.xz
+Intel oneVPL 2.15.0 (MIT): https://github.com/intel/libvpl/tree/v2.15.0
+AMD AMF headers 1.4.36 (MIT): https://github.com/GPUOpen-LibrariesAndSDKs/AMF
+nv-codec-headers: https://github.com/FFmpeg/nv-codec-headers/tree/n13.0.19.0
+x264: https://github.com/mirror/x264/tree/31e19f92f00c7003fa115047ce50978bc98c3a0d
+Windows toolchain: https://github.com/skeeto/w64devkit/releases/tag/v2.12.0
+
+Copyright notices are included in the corresponding sources.

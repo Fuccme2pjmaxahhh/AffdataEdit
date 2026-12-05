@@ -72,18 +72,6 @@ public class AdeSettingsRowLifecycleTests
             Assert.AreEqual("-23", compose.GlobalAudioOffsetInput.text);
         }
 
-        var obs = root.AddComponent<Arcade.Compose.Feature.AdeObsManager>();
-        obs.ObsServerPortInput = delay;
-        var preference = new Arcade.Compose.Feature.OBSPreferences();
-        obs.GetType().GetField("preference", Members).SetValue(obs, preference);
-        obs.OnOBSServerPortChange("65535");
-        foreach (string invalid in new[] { "0", "-1", "65536", "" })
-        {
-            obs.OnOBSServerPortChange(invalid);
-            Assert.AreEqual(65535, preference.port);
-            Assert.AreEqual("65535", delay.text);
-        }
-
         var gameplayInstance = typeof(Arcade.Gameplay.ArcGameplayManager).GetProperty("Instance");
         var previousGame = gameplayInstance.GetValue(null);
         try
@@ -133,12 +121,6 @@ public class AdeSettingsRowLifecycleTests
             isolated.Load();
             file.SetValue(null, isolated);
             canSave.SetValue(null, false);
-            AdeSettings.SetString("AdeOBSDialog", "{\"ip\":\"example.invalid\",\"port\":70000}");
-            var obs = root.AddComponent<Arcade.Compose.Feature.AdeObsManager>();
-            obs.GetType().GetMethod("LoadPreferences", Members).Invoke(obs, null);
-            var obsSettings = (Arcade.Compose.Feature.OBSPreferences)obs.GetType().GetField("preference", Members).GetValue(obs);
-            Assert.AreEqual(4455, obsSettings.port);
-            Assert.AreEqual("example.invalid", obsSettings.ip);
             AdeSettings.SetString("AdeGridManager", "{\"X\":\"0>1/0\",\"Y\":\"0.7\"}");
             var grid = root.AddComponent<AdeGridManager>();
             instance.SetValue(null, grid);
