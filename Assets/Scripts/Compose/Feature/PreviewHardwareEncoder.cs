@@ -15,8 +15,8 @@ namespace Arcade.Compose.Feature
         private IntPtr handle;
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
-        private static extern int ae_preview_open([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
-            int width, int height, int fps, int backend, out IntPtr writer);
+        private static extern int ae_preview_open_quality([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+            int width, int height, int fps, int backend, int qualityValue, out IntPtr writer);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         private static extern int ae_preview_write(IntPtr writer, ref byte first, int size);
@@ -29,12 +29,12 @@ namespace Arcade.Compose.Feature
 
         private PreviewHardwareEncoder(IntPtr handle) => this.handle = handle;
 
-        internal static PreviewHardwareEncoder TryOpen(int backend, string path, int width, int height, int fps)
+        internal static PreviewHardwareEncoder TryOpen(int backend, int qualityValue, string path, int width, int height, int fps)
         {
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN || UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
             try
             {
-                return ae_preview_open(path, width, height, fps, backend, out var writer) == 0 ? new PreviewHardwareEncoder(writer) : null;
+                return ae_preview_open_quality(path, width, height, fps, backend, qualityValue, out var writer) == 0 ? new PreviewHardwareEncoder(writer) : null;
             }
             catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException || e is BadImageFormatException)
             {
@@ -45,12 +45,12 @@ namespace Arcade.Compose.Feature
 #endif
         }
 
-        internal static bool CanOpen(int backend, int width, int height, int fps)
+        internal static bool CanOpen(int backend, int qualityValue, int width, int height, int fps)
         {
             string path = Path.Combine(Path.GetTempPath(), "affdata-probe-" + Guid.NewGuid().ToString("N") + ".mp4");
             try
             {
-                using (var writer = TryOpen(backend, path, width, height, fps))
+                using (var writer = TryOpen(backend, qualityValue, path, width, height, fps))
                 {
                     if (writer == null) return false;
                     var sample = new byte[checked(width * height * 3 / 2)];

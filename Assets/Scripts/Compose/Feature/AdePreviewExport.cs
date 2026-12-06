@@ -20,7 +20,7 @@ namespace Arcade.Compose.Feature
         private TMPro.TMP_Text status, details;
         private Transform fields;
         private CancellationTokenSource job;
-        private Dropdown mode, aspect, encoder, graphics;
+        private Dropdown mode, aspect, encoder, quality, graphics;
         private Arcade.Gameplay.Chart.ArcChart selectedChart;
         private int first, second;
         private CancellationTokenSource selecting;
@@ -31,6 +31,7 @@ namespace Arcade.Compose.Feature
         private bool Wide => aspect.value == 0;
         private string activeEncoder;
         private int startupGraphics;
+        private const string QualityKey = "PreviewExport.Quality";
         private const string AspectKey = "PreviewExport.Aspect";
         private const string EncoderKey = "PreviewExport.Encoder";
 
@@ -131,6 +132,9 @@ namespace Arcade.Compose.Feature
                 mode.onValueChanged.AddListener(_ => Refresh());
                 aspect = Option(content, "Aspect", "画幅", new[] { "16:9 · 1920 × 1080", "4:3 · 1440 × 1080" }, PlayerPrefs.GetInt(AspectKey));
                 encoder = Option(content, "Encoder", "视频编码器", PreviewEncoder.Choices.Select(c => c.Name).ToArray(), SavedEncoder());
+                quality = Option(content, "Quality", "视频画质", new[] { "默认（沿用原设置）", "标准", "极高" },
+                    PlayerPrefs.GetInt(QualityKey));
+                quality.onValueChanged.AddListener(value => { PlayerPrefs.SetInt(QualityKey, value); Probe(); });
                 if (Application.platform == RuntimePlatform.WindowsPlayer)
                 {
                     startupGraphics = PreviewGraphics.Preference;
@@ -146,7 +150,7 @@ namespace Arcade.Compose.Feature
                 AdeUiKit.SetOnClick(dialog.LeftButton, () => { if (job != null) job.Cancel(); else PickRange(); });
                 AdeUiKit.SetOnClick(dialog.RightButton, ChooseDestination);
                 dialog.OnClose += () => { probing?.Cancel(); job?.Cancel(); };
-                AdeUiKit.SetMaxHeight(dialog, 640);
+                AdeUiKit.SetMaxHeight(dialog, 704);
             }
             Refresh();
             dialog.Open();
@@ -182,10 +186,10 @@ namespace Arcade.Compose.Feature
             var operation = new CancellationTokenSource();
             probing = operation;
             int width = Wide ? 1920 : 1440;
-            probeDone = ProbeOptions(probeDone, operation, width);
+            probeDone = ProbeOptions(probeDone, operation, width, (PreviewEncoder.Quality)quality.value);
         }
 
-        private async Task ProbeOptions(Task previous, CancellationTokenSource operation, int width)
+        private async Task ProbeOptions(Task previous, CancellationTokenSource operation, int width, PreviewEncoder.Quality selectedQuality)
         {
             var choices = PreviewEncoder.Choices;
             for (int i = 1; i < choices.Length; i++) encoder.options[i].text = choices[i].Name + "（检测中）";
@@ -199,8 +203,8 @@ namespace Arcade.Compose.Feature
                 for (int i = 1; i < choices.Length; i++)
                 {
                     var choice = choices[i];
-                    bool available = await Task.Run(() => (packed && choice.NativeId != 0 && PreviewHardwareEncoder.CanOpen(choice.NativeId, width, 1080, Fps))
-                        || PreviewEncoder.CanEncode(exe, choice, width, 1080, operation.Token));
+                    bool available = await Task.Run(() => (packed && choice.NativeId != 0 && PreviewHardwareEncoder.CanOpen(choice.NativeId, choice.QualityValue(selectedQuality), width, 1080, Fps))
+                        || PreviewEncoder.CanEncode(exe, choice, selectedQuality, width, 1080, operation.Token));
                     if (operation.IsCancellationRequested) return;
                     encoder.options[i].text = choice.Name + (available ? "" : "（不可用）");
                     encoder.RefreshShownValue();
@@ -268,6 +272,7 @@ namespace Arcade.Compose.Feature
         internal async UniTask Export(string destination, int width, int height)
         {
             if (job != null) return;
+            var selectedQuality = (PreviewEncoder.Quality)quality.value;
             job = new CancellationTokenSource();
             var token = job.Token;
             string id = Guid.NewGuid().ToString("N");
@@ -298,7 +303,7 @@ namespace Arcade.Compose.Feature
                 await probeDone;
                 token.ThrowIfCancellationRequested();
                 var preferred = PreviewEncoder.Choices[encoder.value];
-                var mix = await EncodeVideo(exe, work, video, width, height, timeline, delay, preferred, shader, token);
+                var mix = await EncodeVideo(exe, work, video, width, height, timeline, delay, preferred, selectedQuality, shader, token);
                 details.text = "正在合成音乐和打击音…";
                 mix.PrepareSamples();
                 long samples = (long)total * (PreviewAudioMix.Rate / Fps);
@@ -322,7 +327,7 @@ namespace Arcade.Compose.Feature
         }
 
         private async UniTask<PreviewAudioMix> EncodeVideo(string exe, string work, string video, int width, int height,
-            PreviewTimeline timeline, int delay, PreviewEncoder.Choice preferred, Shader shader, CancellationToken token)
+            PreviewTimeline timeline, int delay, PreviewEncoder.Choice preferred, PreviewEncoder.Quality selectedQuality, Shader shader, CancellationToken token)
         {
             var game = ArcGameplayManager.Instance;
             PreviewAudioMix NewMix() => new PreviewAudioMix(work, ArcAudioManager.Instance.Clip, game.ChartAudioOffset, game.GlobalAudioOffset, delay, timeline.MusicAt, timeline.FadeAt, timeline.SampleLimit);
@@ -333,7 +338,7 @@ namespace Arcade.Compose.Feature
                 if (route.Native)
                 {
                     if (!shader) continue;
-                    using (var writer = await Task.Run(() => PreviewHardwareEncoder.TryOpen(codec.NativeId, video, width, height, Fps)))
+                    using (var writer = await Task.Run(() => PreviewHardwareEncoder.TryOpen(codec.NativeId, codec.QualityValue(selectedQuality), video, width, height, Fps)))
                     {
                         if (writer == null) continue;
                         try
@@ -349,7 +354,8 @@ namespace Arcade.Compose.Feature
                     }
                     continue;
                 }
-                if (codec != PreviewEncoder.Cpu && !await Task.Run(() => PreviewEncoder.CanEncode(exe, codec, width, height, token))) continue;
+                if (codec != PreviewEncoder.Cpu && !await Task.Run(() => PreviewEncoder.CanEncode(exe, codec, selectedQuality, width, height, token))) continue;
+                string arguments = codec.Arguments(selectedQuality);
                 while (true)
                 {
                     var mix = NewMix();
@@ -357,13 +363,13 @@ namespace Arcade.Compose.Feature
                     string input = shader ? "-pix_fmt nv12 " + color : "-pix_fmt rgb24";
                     string conversion = shader ? color : "-vf vflip,scale=out_color_matrix=bt709:out_range=tv,format=nv12 " + color;
                     using (var writer = new PreviewEncoder(exe, $"-f rawvideo {input} -video_size {width}x{height} -framerate {Fps} -i pipe:0 " +
-                        $"{conversion} -an {codec.Arguments} " + PreviewEncoder.Quote(video), true))
+                        $"{conversion} -an {arguments} " + PreviewEncoder.Quote(video), true))
                     using (token.Register(writer.Abort))
                     {
                         try
                         {
                             activeEncoder = codec.Name;
-                            Debug.Log("视频导出：FFmpeg " + codec.Arguments);
+                            Debug.Log("视频导出：FFmpeg " + arguments);
                             await Capture(writer.Frames, null, mix, timeline, delay, width, height, shader, token);
                             await Task.Run(() => writer.Finish(token));
                             return mix;

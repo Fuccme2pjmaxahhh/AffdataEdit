@@ -60,35 +60,52 @@ namespace Arcade.Compose.Feature
             catch { process.Dispose(); throw; }
         }
 
-        internal const string Software = "-c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p";
+        internal enum Quality { Default, Standard, Ultra }
 
         internal sealed class Choice
         {
-            internal readonly string Name, Arguments;
+            internal readonly string Name;
+            private readonly string arguments;
+            private readonly int defaultValue, standardValue, ultraValue;
             // Shared with preview_encoder.c. Zero has no native entry point.
             internal readonly int NativeId;
-            internal Choice(string name, string arguments = null, int nativeId = 0)
+            internal Choice(string name, string arguments = null, int nativeId = 0,
+                int defaultValue = 18, int standardValue = 23, int ultraValue = 14)
             {
                 Name = name;
-                Arguments = arguments;
+                this.arguments = arguments;
+                this.defaultValue = defaultValue;
+                this.standardValue = standardValue;
+                this.ultraValue = ultraValue;
                 NativeId = nativeId;
+            }
+
+            internal int QualityValue(Quality quality) =>
+                quality == Quality.Standard ? standardValue : quality == Quality.Ultra ? ultraValue : defaultValue;
+
+            internal string Arguments(Quality quality)
+            {
+                int value = QualityValue(quality);
+                if (NativeId == 4 && quality == Quality.Default)
+                    return "-c:v h264_videotoolbox -b:v 16M -allow_sw 0";
+                return string.Format(CultureInfo.InvariantCulture, arguments, value, value + 2);
             }
         }
 
         internal static readonly Choice Auto = new Choice("自动选择");
-        internal static readonly Choice Cpu = new Choice("CPU · x264", Software);
-        private static readonly Choice Nvenc = new Choice("NVIDIA NVENC", "-c:v h264_nvenc -preset p4 -rc vbr -cq 18 -b:v 0", 1);
-        private static readonly Choice QuickSync = new Choice("Intel Quick Sync", "-c:v h264_qsv -global_quality 18", 2);
+        internal static readonly Choice Cpu = new Choice("CPU · x264", "-c:v libx264 -preset veryfast -crf {0} -pix_fmt yuv420p");
+        private static readonly Choice Nvenc = new Choice("NVIDIA NVENC", "-c:v h264_nvenc -preset p4 -rc vbr -cq {0} -b:v 0", 1);
+        private static readonly Choice QuickSync = new Choice("Intel Quick Sync", "-c:v h264_qsv -global_quality {0}", 2);
         internal static readonly Choice[] Choices = PlatformChoices();
 
         private static Choice[] PlatformChoices()
         {
             if (Path.DirectorySeparatorChar == '\\')
                 return new[] { Auto, Nvenc, QuickSync,
-                    new Choice("AMD AMF", "-c:v h264_amf -rc cqp -qp_i 18 -qp_p 20", 3),
-                    new Choice("Windows Media Foundation", "-c:v h264_mf -hw_encoding 1 -rate_control quality -quality 90"), Cpu };
+                    new Choice("AMD AMF", "-c:v h264_amf -rc cqp -qp_i {0} -qp_p {1}", 3),
+                    new Choice("Windows Media Foundation", "-c:v h264_mf -hw_encoding 1 -rate_control quality -quality {0}", defaultValue: 90, standardValue: 75, ultraValue: 96), Cpu };
             if (System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.OSX))
-                return new[] { Auto, new Choice("Apple VideoToolbox", "-c:v h264_videotoolbox -b:v 16M -allow_sw 0", 4), Cpu };
+                return new[] { Auto, new Choice("Apple VideoToolbox", "-c:v h264_videotoolbox -global_quality {0} -allow_sw 0", 4, 0, 55, 85), Cpu };
             return new[] { Auto, Nvenc, QuickSync, Cpu };
         }
 
@@ -107,12 +124,12 @@ namespace Arcade.Compose.Feature
                 if (codec != Auto && codec != preferred) yield return (codec, false);
         }
 
-        internal static bool CanEncode(string exe, Choice choice, int width, int height, CancellationToken token)
+        internal static bool CanEncode(string exe, Choice choice, Quality quality, int width, int height, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             try
             {
-                Run(exe, $"-f lavfi -i color=s={width}x{height}:r=60,format=nv12 -frames:v 1 {choice.Arguments} -f null -", token);
+                Run(exe, $"-f lavfi -i color=s={width}x{height}:r=60,format=nv12 -frames:v 1 {choice.Arguments(quality)} -f null -", token);
                 return true;
             }
             catch (IOException) { return false; }

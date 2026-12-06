@@ -61,9 +61,10 @@ AE_API void ae_preview_close(PreviewWriter *writer)
     free(writer);
 }
 
-AE_API int ae_preview_open(const char *path, int width, int height, int fps, int backend, PreviewWriter **out)
+AE_API int ae_preview_open_quality(const char *path, int width, int height, int fps, int backend, int quality, PreviewWriter **out)
 {
     *out = NULL;
+    if (quality < 0 || quality > (backend == VIDEO_TOOLBOX ? 100 : 49)) return AVERROR(EINVAL);
     const char *name = NULL;
     switch (backend) {
     case NVENC: name = "h264_nvenc"; break;
@@ -105,15 +106,16 @@ AE_API int ae_preview_open(const char *path, int width, int height, int fps, int
         codec->gop_size = -1;
         result = av_dict_set(&options, "preset", "p4", 0);
         if (result >= 0) result = av_dict_set(&options, "rc", "vbr", 0);
-        if (result >= 0) result = av_dict_set(&options, "cq", "18", 0);
+        if (result >= 0) result = av_dict_set_int(&options, "cq", quality, 0);
     } else if (backend == QUICK_SYNC) {
-        codec->global_quality = 18;
+        codec->global_quality = quality;
     } else if (backend == AMF) {
         result = av_dict_set(&options, "rc", "cqp", 0);
-        if (result >= 0) result = av_dict_set(&options, "qp_i", "18", 0);
-        if (result >= 0) result = av_dict_set(&options, "qp_p", "20", 0);
+        if (result >= 0) result = av_dict_set_int(&options, "qp_i", quality, 0);
+        if (result >= 0) result = av_dict_set_int(&options, "qp_p", quality + 2, 0);
     } else {
-        codec->bit_rate = 16000000;
+        if (quality == 0) codec->bit_rate = 16000000;
+        else codec->global_quality = quality;
         result = av_dict_set(&options, "allow_sw", "0", 0);
     }
     if (result >= 0) result = avcodec_open2(codec, encoder, &options);
@@ -141,6 +143,11 @@ static void release_borrowed(void *unused, uint8_t *pixels)
 {
     (void)unused;
     (void)pixels;
+}
+
+AE_API int ae_preview_open(const char *path, int width, int height, int fps, int backend, PreviewWriter **out)
+{
+    return ae_preview_open_quality(path, width, height, fps, backend, backend == VIDEO_TOOLBOX ? 0 : 18, out);
 }
 
 AE_API int ae_preview_write(PreviewWriter *writer, uint8_t *pixels, int size)
