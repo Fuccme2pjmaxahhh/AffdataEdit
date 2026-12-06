@@ -14,6 +14,14 @@ namespace Arcade.Compose
     // stored as readable JSON sections, rather than escaped JSON inside JSON strings.
     public static class AdeSettings
     {
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+        internal const string IconRevision = "AffdataEdit.MacIconRevision";
+        private const string IconRevisionSection = "macIconRevision";
+#else
+        internal const string IconRevision = "AffdataEdit.WindowsIconRevision";
+        private const string IconRevisionSection = "windowsIconRevision";
+#endif
+        internal static bool HadSettingsOnLoad { get; private set; }
         private sealed class Entry
         {
             public readonly string Key, Name, LegacyFile;
@@ -46,6 +54,7 @@ namespace Arcade.Compose
             new Entry("hotkeyRebinding", "hotkeys", typeof(JObject)),
             new Entry(AdeHotkeyPresets.SettingsKey, "hotkeyPresets", typeof(JObject)),
             new Entry("AffdataEdit.DarkUi", "darkMode", typeof(int)),
+            new Entry(IconRevision, IconRevisionSection, typeof(int)),
             new Entry("AffdataEdit.DragMode", "dragMode", typeof(int)),
             new Entry("AffdataEdit.UseChartTiming", "useChartTiming", typeof(int)),
             new Entry("AffdataEdit.EditorTheme.Dark", "darkTheme", typeof(string)),
@@ -94,7 +103,9 @@ namespace Arcade.Compose
                     AdeStorageMigration.MoveDirectory(Path.Combine(charts, "Cloud"), AdeStorage.CloudChartsFolder);
                     AdeStorageMigration.MoveDirectory(Path.Combine(charts, "Remote"), AdeStorage.CloudChartsFolder);
                 }
+                bool existingFile = File.Exists(FilePath);
                 file.Load();
+                HadSettingsOnLoad = existingFile;
                 if (AdeStorage.LocalOnly)
                 {
                     canSave = true;

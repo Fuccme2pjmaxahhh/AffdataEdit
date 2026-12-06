@@ -138,6 +138,20 @@ namespace Arcade.Compose
                 surface.alpha = 1 - Mathf.Clamp01(elapsed / .16f);
                 yield return null;
             }
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX) && !UNITY_EDITOR
+            if (!Application.isBatchMode && AdeToast.Instance && AdeSettings.GetInt(AdeSettings.IconRevision) < 1)
+            {
+                if (AdeSettings.HadSettingsOnLoad)
+                {
+#if UNITY_STANDALONE_OSX
+                    AdeToast.Instance.Show("macOS 应用图标已更新");
+#else
+                    AdeToast.Instance.Show("Windows 应用图标已更新");
+#endif
+                }
+                AdeSettings.SetInt(AdeSettings.IconRevision, 1);
+            }
+#endif
             Destroy(gameObject);
         }
 

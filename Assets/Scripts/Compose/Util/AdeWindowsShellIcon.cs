@@ -1,41 +1,64 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
 using System.Security;
-using System.Security.Cryptography;
-using Microsoft.Win32;
+using System.Text;
 
 namespace Arcade.Compose
 {
-    // Called after local installation and when the updater starts the new player.
+    // Shared by the Windows player at startup and the local Windows installer.
     public static class AdeWindowsShellIcon
     {
-        private const string CacheKey = @"HKEY_CURRENT_USER\Software\AffdataEdit\ShellIcons";
+        private const int UpdateItem = 0x2000; // SHCNE_UPDATEITEM
+        private const uint UnicodePathFlushNoWait = 0x3005; // SHCNF_PATHW | SHCNF_FLUSHNOWAIT
 
-        [DllImport("shell32.dll", ExactSpelling = true)]
-        private static extern void SHChangeNotify(int change, uint flags, IntPtr first, IntPtr second);
+        [DllImport("shell32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        private static extern void SHChangeNotify(int change, uint flags, string path, IntPtr unused);
+
+        [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+        private class ShellLink { }
+
+        [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellLinkW
+        {
+            [PreserveSig]
+            int GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int length, IntPtr findData, uint flags);
+        }
 
         public static void Refresh(string executable)
         {
-            string fingerprint;
+            SHChangeNotify(UpdateItem, UnicodePathFlushNoWait, executable, IntPtr.Zero);
+            string pins = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
             try
             {
-                using (var file = File.OpenRead(executable))
-                using (var sha = SHA256.Create())
-                    fingerprint = Convert.ToBase64String(sha.ComputeHash(file));
-                if (string.Equals(Registry.GetValue(CacheKey, executable, null) as string,
-                    fingerprint, StringComparison.Ordinal)) return;
-
-                // A file-change notification alone leaves existing Explorer views and pins cached.
-                const int associationsChanged = 0x08000000;
-                const uint idListFlushNoWait = 0x3000;
-                SHChangeNotify(associationsChanged, idListFlushNoWait, IntPtr.Zero, IntPtr.Zero);
-                Registry.SetValue(CacheKey, executable, fingerprint, RegistryValueKind.String);
+                if (!Directory.Exists(pins)) return;
+                foreach (string shortcut in Directory.GetFiles(pins, "*.lnk"))
+                {
+                    if (TargetsExecutable(shortcut, executable))
+                        SHChangeNotify(UpdateItem, UnicodePathFlushNoWait, shortcut, IntPtr.Zero);
+                }
             }
-            // Cache maintenance is optional on restricted installations.
             catch (UnauthorizedAccessException) { }
             catch (SecurityException) { }
             catch (IOException) { }
+        }
+
+        private static bool TargetsExecutable(string shortcut, string executable)
+        {
+            // Inspect the saved target without resolving links, launching the target or writing the pin.
+            object link = null;
+            try
+            {
+                link = new ShellLink();
+                ((IPersistFile)link).Load(shortcut, 0);
+                var path = new StringBuilder(32768);
+                return ((IShellLinkW)link).GetPath(path, path.Capacity, IntPtr.Zero, 0) == 0
+                    && string.Equals(path.ToString(), executable, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (COMException) { return false; }
+            finally { if (link != null) Marshal.ReleaseComObject(link); }
         }
     }
 }
