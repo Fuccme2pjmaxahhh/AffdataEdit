@@ -25,8 +25,6 @@ public static class WindowsCiBuild
         if (report.summary.result != BuildResult.Succeeded || report.summary.totalWarnings != 0)
             throw new BuildFailedException($"Windows build: {report.summary.result}, " +
                 $"{report.summary.totalErrors} errors, {report.summary.totalWarnings} warnings.");
-        File.Copy("Assets/Editor/WindowsTitleBar.ico.bytes",
-            Path.Combine(folder, "AffdataEdit_Data", "WindowsTitleBar.ico"), true);
         foreach (string backup in Directory.GetDirectories(folder, "*_BackUpThisFolder_ButDontShipItWithYourGame"))
             Directory.Delete(backup, true);
     }

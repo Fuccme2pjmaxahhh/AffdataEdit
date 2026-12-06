@@ -42,9 +42,11 @@ namespace Arcade.Compose
         public static IEnumerator RestoreStartup()
         {
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-            if (Application.isBatchMode) yield break;
-            using (var process = Process.GetCurrentProcess())
-                AdeWindowsShellIcon.Refresh(process.MainModule.FileName);
+            if (Application.isBatchMode)
+            {
+                FinishStartupPlacement();
+                yield break;
+            }
             var owner = new GameObject("WindowState");
             DontDestroyOnLoad(owner);
             instance = owner.AddComponent<AdeWindowState>();
@@ -63,40 +65,16 @@ namespace Arcade.Compose
                 ? AdeScreenResolution.GetDefaultResolution(Screen.mainWindowDisplayInfo.workArea)
                 : preference.ScreenResolution;
             startupFullscreen = preference.Fullscreen;
-            if (!startupFullscreen && instance.placement.Maximized)
+            try
             {
-                // Preserve the engine's maximized startup window. A Windowed
-                // SetResolution here visibly restores it before maximizing again.
-                // Native startup may already be maximized before Screen's cached
-                // mode catches up. Reassigning that mode queues another OS resize.
-                bool hasWindow = instance.TryGetWindow(out IntPtr window);
-                bool nativeMaximized = hasWindow && IsZoomed(window);
-                if (!nativeMaximized && Screen.fullScreenMode != FullScreenMode.MaximizedWindow)
-                    Screen.fullScreenMode = FullScreenMode.MaximizedWindow;
-                if (hasWindow && !nativeMaximized) ShowWindow(window, ShowMaximized);
-                yield return null;
-                yield return WaitForStableSize();
-                if (instance.RestorePlacement())
-                {
-                    yield return null;
-                    yield return WaitForStableSize();
-                }
+                yield return instance.ApplyStartupPlacement();
+                restored = instance.TryGetWindow(out _);
+                instance.captureAfter = Time.unscaledTime + .5f;
             }
-            else
+            finally
             {
-                AdeScreenResolution.Apply(startupResolution, startupFullscreen);
-                // Normal/fullscreen changes apply at frame end. Restore saved
-                // normal bounds only after that request has completed.
-                yield return null;
-                yield return WaitForStableSize();
-                if (!startupFullscreen && instance.RestorePlacement())
-                {
-                    yield return null;
-                    yield return WaitForStableSize();
-                }
+                FinishStartupPlacement();
             }
-            restored = instance.TryGetWindow(out _);
-            instance.captureAfter = Time.unscaledTime + .5f;
 #else
             yield break;
 #endif
@@ -118,6 +96,7 @@ namespace Arcade.Compose
                     && (info.Flags & 2) != 0;
                 stableFrames = matches && !moving && lastWidth == Screen.width && lastHeight == Screen.height
                     ? stableFrames + 1 : 0;
+                if (stableFrames == 2) yield break;
                 lastWidth = Screen.width;
                 lastHeight = Screen.height;
                 yield return null;
@@ -179,12 +158,75 @@ namespace Arcade.Compose
         private static AdeWindowState instance;
         private AdeWindowPlacement placement;
         private IntPtr windowHandle;
-        private IntPtr titleIconWindow, titleIcon, originalSmallIcon;
-        private uint titleIconDpi;
         private float captureAfter;
         private float changedAt;
         private bool nativeFailureReported, dirty;
         private Coroutine modeChange;
+
+        [DllImport("AffdataWindowCaption", ExactSpelling = true)]
+        private static extern void FinishStartupPlacement();
+
+        [DllImport("AffdataWindowCaption", ExactSpelling = true)]
+        private static extern IntPtr GetStartupWindow();
+
+        private IEnumerator ApplyStartupPlacement()
+        {
+            windowHandle = GetStartupWindow();
+            if (windowHandle != IntPtr.Zero && IsIconic(windowHandle)) yield break;
+            if (windowHandle != IntPtr.Zero && GetClientRect(windowHandle, out NativeRect client)
+                && client.Right > 0 && client.Bottom > 0)
+            {
+                // The HWND already has its final bounds. Match the swap chain to
+                // the actual client area without replaying the resolution preset.
+                FullScreenMode target = startupFullscreen ? FullScreenMode.FullScreenWindow
+                    : IsZoomed(windowHandle) ? FullScreenMode.MaximizedWindow : FullScreenMode.Windowed;
+                if (Screen.fullScreenMode != target || Screen.width != client.Right || Screen.height != client.Bottom)
+                {
+                    Screen.SetResolution(client.Right, client.Bottom, target);
+                    yield return null;
+                    yield return WaitForStableSize();
+                }
+                // Switching Unity to MaximizedWindow can replace rcNormalPosition
+                // with the maximized bounds. Keep the user's restore-button target.
+                if (!startupFullscreen && placement.Maximized && IsZoomed(windowHandle)) RestorePlacement();
+                yield break;
+            }
+            bool windowed = !startupFullscreen;
+            bool hasWindow = TryGetWindow(out IntPtr window);
+            bool maximized = hasWindow && IsZoomed(window);
+            if (windowed && (placement.HasBounds || placement.Maximized) && hasWindow)
+            {
+                // A manually resized window has its own normal bounds. Reapplying the
+                // resolution preset would center a second window size at frame end.
+                if (IsFullscreen || maximized != placement.Maximized)
+                {
+                    Screen.fullScreenMode = placement.Maximized
+                        ? FullScreenMode.MaximizedWindow : FullScreenMode.Windowed;
+                    yield return null;
+                    yield return WaitForStableSize();
+                }
+                if (RestorePlacement()) yield return WaitForStableSize();
+                else if (placement.Maximized && !IsZoomed(window))
+                {
+                    ShowWindow(window, ShowMaximized);
+                    yield return WaitForStableSize();
+                }
+                yield break;
+            }
+
+            if (startupFullscreen && Screen.fullScreenMode == FullScreenMode.FullScreenWindow
+                && Screen.width == Screen.mainWindowDisplayInfo.width
+                && Screen.height == Screen.mainWindowDisplayInfo.height) yield break;
+            if (windowed && !IsFullscreen && !maximized)
+            {
+                Vector2Int size = AdeScreenResolution.GetWindowedSize(startupResolution,
+                    Screen.mainWindowDisplayInfo.workArea, AdeScreenResolution.ScaleFactor);
+                if (Screen.width == size.x && Screen.height == size.y) yield break;
+            }
+            AdeScreenResolution.Apply(startupResolution, startupFullscreen);
+            yield return null;
+            yield return WaitForStableSize();
+        }
 
         private static bool IsFullscreen => Screen.fullScreenMode == FullScreenMode.ExclusiveFullScreen
             || Screen.fullScreenMode == FullScreenMode.FullScreenWindow;
@@ -243,7 +285,13 @@ namespace Arcade.Compose
         {
             if (!placement.HasBounds || !TryGetWindow(out IntPtr window)) return false;
             NativePlacement native = NewPlacement();
-            native.ShowCommand = placement.Maximized ? ShowMaximized : ShowNormal;
+            int command = placement.Maximized ? ShowMaximized : ShowNormal;
+            if (GetWindowPlacement(window, ref native) && native.ShowCommand == command
+                && native.NormalPosition.Left == placement.Left && native.NormalPosition.Top == placement.Top
+                && native.NormalPosition.Right == placement.Right && native.NormalPosition.Bottom == placement.Bottom)
+                return false;
+            native = NewPlacement();
+            native.ShowCommand = command;
             native.NormalPosition = new NativeRect
             {
                 Left = placement.Left, Top = placement.Top, Right = placement.Right, Bottom = placement.Bottom
@@ -288,65 +336,8 @@ namespace Arcade.Compose
                 using (Process process = Process.GetCurrentProcess()) windowHandle = process.MainWindowHandle;
             }
             window = windowHandle;
-            if (window != IntPtr.Zero) ApplyTitleBarIcon(window);
             return window != IntPtr.Zero;
         }
-
-        private const uint GetIcon = 0x007f, SetIcon = 0x0080;
-        private static readonly IntPtr LargeIcon = new IntPtr(1);
-
-        private void ApplyTitleBarIcon(IntPtr window)
-        {
-            uint dpi = GetDpiForWindow(window);
-            if (window == titleIconWindow && dpi == titleIconDpi)
-            {
-                // Restoring a maximized Unity window can reset its small icon on the same HWND.
-                if (titleIcon != IntPtr.Zero && SendMessageW(window, GetIcon, IntPtr.Zero, IntPtr.Zero) != titleIcon)
-                    originalSmallIcon = SendMessageW(window, SetIcon, IntPtr.Zero, titleIcon);
-                return;
-            }
-            ReleaseTitleBarIcon();
-            titleIconWindow = window;
-            titleIconDpi = dpi;
-            // Unity supplies a system large-size HICON even in its caption slot.
-            // Use the same source size and let the native frame position and scale it.
-            int size = GetSystemMetricsForDpi(11, dpi); // SM_CXICON
-            string path = System.IO.Path.Combine(Application.dataPath, "WindowsTitleBar.ico");
-            titleIcon = LoadImageW(IntPtr.Zero, path, 1, size, size, 0x10); // IMAGE_ICON, LR_LOADFROMFILE
-            if (titleIcon == IntPtr.Zero)
-            {
-                Debug.LogError("Unable to load the Windows title bar icon: " + Marshal.GetLastWin32Error());
-                return;
-            }
-            // Give shell clients the player's outline icon even when they query the window.
-            if (SendMessageW(window, GetIcon, LargeIcon, IntPtr.Zero) == IntPtr.Zero)
-            {
-                IntPtr outline = GetClassLongPtrW(window, -14); // GCLP_HICON, owned by Unity
-                if (outline != IntPtr.Zero) SendMessageW(window, SetIcon, LargeIcon, outline);
-            }
-            originalSmallIcon = SendMessageW(window, SetIcon, IntPtr.Zero, titleIcon);
-        }
-
-        private void OnDestroy() => ReleaseTitleBarIcon();
-
-        private void ReleaseTitleBarIcon()
-        {
-            if (titleIcon == IntPtr.Zero) return;
-            if (IsWindow(titleIconWindow) && SendMessageW(titleIconWindow, GetIcon, IntPtr.Zero, IntPtr.Zero) == titleIcon)
-                SendMessageW(titleIconWindow, SetIcon, IntPtr.Zero, originalSmallIcon);
-            DestroyIcon(titleIcon);
-            titleIcon = IntPtr.Zero;
-        }
-
-        [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr window);
-        [DllImport("user32.dll")] private static extern int GetSystemMetricsForDpi(int index, uint dpi);
-        [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern IntPtr LoadImageW(IntPtr module, string name, uint type, int width, int height, uint flags);
-        [DllImport("user32.dll", ExactSpelling = true)]
-        private static extern IntPtr GetClassLongPtrW(IntPtr window, int index);
-        [DllImport("user32.dll", ExactSpelling = true)]
-        private static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr parameter, IntPtr value);
-        [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct NativePoint { public int X, Y; }

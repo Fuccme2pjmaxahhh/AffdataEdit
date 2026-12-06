@@ -50,11 +50,10 @@ namespace Arcade.Compose
         {
             // Restore the actual OS window before presenting text or the logo. The
             // main scene must not resize this window again during its activation.
+            var font = Resources.LoadAsync<TMP_FontAsset>("AffdataEdit/Fonts/EditorUI SDF");
             yield return AdeWindowState.RestoreStartup();
             surface.alpha = 1;
-            // Present the small logo and rail before loading the editor font/atlas.
-            yield return null;
-            var font = Resources.LoadAsync<TMP_FontAsset>("AffdataEdit/Fonts/EditorUI SDF");
+            // Let the logo draw while the font request finishes.
             yield return font;
             BuildLabels();
             if (AdeUpdateChecker.ShouldCheck)
@@ -107,17 +106,15 @@ namespace Arcade.Compose
                 SetProgress(loading.progress / .9f, "正在载入编辑器资源");
                 yield return null;
             }
-            yield return AdeWindowState.WaitForStableSize();
-            // Loading is complete; let the bar finish filling before the editor opens.
+            // Let the final fill and caption transition run together while checking
+            // that the player is ready to draw the editor at its current size.
             SetProgress(1, "正在载入编辑器资源");
-            while (displayedFill < 1) yield return null;
-            // Scene activation sets up the whole editor in one blocking step (about a second)
-            // and nothing can draw meanwhile, so it happens on a full bar labelled as opening.
-            // Finish crossfading the label first so it never freezes half-faded.
             while (swapTarget != null) yield return null;
             swapTarget = "正在打开编辑器…";
-            yield return SwapStatus(.3f, .08f, .12f);
-            yield return null;
+            Coroutine openingLabel = StartCoroutine(SwapStatus(.3f, .08f, .12f));
+            yield return AdeWindowState.WaitForStableSize();
+            yield return openingLabel;
+            while (displayedFill < 1) yield return null;
             Application.targetFrameRate = previousFrameRate;
             loading.allowSceneActivation = true;
             yield return loading;
@@ -141,6 +138,10 @@ namespace Arcade.Compose
 #if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX) && !UNITY_EDITOR
             if (!Application.isBatchMode && AdeToast.Instance && AdeSettings.GetInt(AdeSettings.IconRevision) < 1)
             {
+#if UNITY_STANDALONE_WIN
+                using (var process = System.Diagnostics.Process.GetCurrentProcess())
+                    AdeWindowsShellIcon.Refresh(process.MainModule.FileName);
+#endif
                 if (AdeSettings.HadSettingsOnLoad)
                     AdeToast.Instance.Show("应用图标已更新");
                 AdeSettings.SetInt(AdeSettings.IconRevision, 1);
