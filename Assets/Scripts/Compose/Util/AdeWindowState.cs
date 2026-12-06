@@ -179,6 +179,8 @@ namespace Arcade.Compose
         private static AdeWindowState instance;
         private AdeWindowPlacement placement;
         private IntPtr windowHandle;
+        private IntPtr titleIconWindow, titleIcon, originalSmallIcon;
+        private uint titleIconDpi;
         private float captureAfter;
         private float changedAt;
         private bool nativeFailureReported, dirty;
@@ -286,8 +288,59 @@ namespace Arcade.Compose
                 using (Process process = Process.GetCurrentProcess()) windowHandle = process.MainWindowHandle;
             }
             window = windowHandle;
+            if (window != IntPtr.Zero) ApplyTitleBarIcon(window);
             return window != IntPtr.Zero;
         }
+
+        private const uint GetIcon = 0x007f, SetIcon = 0x0080;
+        private static readonly IntPtr LargeIcon = new IntPtr(1);
+
+        private void ApplyTitleBarIcon(IntPtr window)
+        {
+            uint dpi = GetDpiForWindow(window);
+            if (window == titleIconWindow && dpi == titleIconDpi) return;
+            ReleaseTitleBarIcon();
+            titleIconWindow = window;
+            titleIconDpi = dpi;
+            // Unity supplies a system large-size HICON even in its caption slot.
+            // Use the same source size and let the native frame position and scale it.
+            int size = GetSystemMetricsForDpi(11, dpi); // SM_CXICON
+            string path = System.IO.Path.Combine(Application.dataPath, "WindowsTitleBar.ico");
+            titleIcon = LoadImageW(IntPtr.Zero, path, 1, size, size, 0x10); // IMAGE_ICON, LR_LOADFROMFILE
+            if (titleIcon == IntPtr.Zero)
+            {
+                Debug.LogError("Unable to load the Windows title bar icon: " + Marshal.GetLastWin32Error());
+                return;
+            }
+            // Give shell clients the player's outline icon even when they query the window.
+            if (SendMessageW(window, GetIcon, LargeIcon, IntPtr.Zero) == IntPtr.Zero)
+            {
+                IntPtr outline = GetClassLongPtrW(window, -14); // GCLP_HICON, owned by Unity
+                if (outline != IntPtr.Zero) SendMessageW(window, SetIcon, LargeIcon, outline);
+            }
+            originalSmallIcon = SendMessageW(window, SetIcon, IntPtr.Zero, titleIcon);
+        }
+
+        private void OnDestroy() => ReleaseTitleBarIcon();
+
+        private void ReleaseTitleBarIcon()
+        {
+            if (titleIcon == IntPtr.Zero) return;
+            if (IsWindow(titleIconWindow) && SendMessageW(titleIconWindow, GetIcon, IntPtr.Zero, IntPtr.Zero) == titleIcon)
+                SendMessageW(titleIconWindow, SetIcon, IntPtr.Zero, originalSmallIcon);
+            DestroyIcon(titleIcon);
+            titleIcon = IntPtr.Zero;
+        }
+
+        [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr window);
+        [DllImport("user32.dll")] private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+        [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr LoadImageW(IntPtr module, string name, uint type, int width, int height, uint flags);
+        [DllImport("user32.dll", ExactSpelling = true)]
+        private static extern IntPtr GetClassLongPtrW(IntPtr window, int index);
+        [DllImport("user32.dll", ExactSpelling = true)]
+        private static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr parameter, IntPtr value);
+        [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct NativePoint { public int X, Y; }

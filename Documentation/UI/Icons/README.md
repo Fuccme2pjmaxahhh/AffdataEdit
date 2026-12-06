@@ -61,6 +61,8 @@ The final symbol groups in `../Hud/Play.svg`, `PlayPressed.svg`, `Pause.svg`, an
 
 Windows and macOS use the transparent blue outline from `Assets/Textures/ApplicationIcon.png` at every configured Standalone icon size. Windows embeds it in the executable and macOS bundles it as the application icon for Finder and the Dock. Windows may temporarily display an older cached icon for an existing taskbar pin.
 
+The Windows title bar uses the original white star on a blue tile. The Windows build copies its nine original icon sizes from `Assets/Editor/WindowsTitleBar.ico.bytes` into the player. Windows draws the small window icon in the native caption at the current display scaling.
+
 The startup screen loads `Assets/Resources/AffdataEdit/ApplicationIcon.png`: the outline mark from `Assets/Textures/ApplicationIcon.png` as a 512 px white mask, tinted in `AdeStartupLoader` with the background glow's blue (`#4AA3F0`), eased toward the theme's text colour.
 
 Note skin artwork is unchanged.
