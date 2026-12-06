@@ -85,6 +85,8 @@ namespace Arcade.Compose.Editing
             Track.GetComponentInChildren<InputField>(true).characterLimit = 0;
             AdeSelectionManager.Instance.NoteEventListeners.Add(this);
 			AdeCommandManager.Instance.onCommandExecuted += OnCommandExecuted;
+			if (ArcGameplayManager.Instance.Chart != null) PreparePanelLayout();
+			else ArcGameplayManager.Instance.OnChartLoad.AddListener(PreparePanelLayout);
 		}
 
         private void CreateArcExtensionRows()
@@ -163,10 +165,12 @@ namespace Arcade.Compose.Editing
             designantRow.gameObject.SetActive(false);
         }
 
-		internal void PreparePanelLayout()
+		private void PreparePanelLayout()
 		{
+			if (ArcGameplayManager.Instance.Chart == null) return;
+			ArcGameplayManager.Instance.OnChartLoad.RemoveListener(PreparePanelLayout);
 			if (AdeSelectionManager.Instance.SelectedNotes.Count != 0) return;
-			// Initialize TMP controls and build their first meshes behind the startup overlay.
+			// Warm the inspector on the first chart, before a note can be selected.
 			var hiddenRows = new List<GameObject>();
 			bool panelWasActive = Panel.gameObject.activeSelf;
 			try
@@ -191,6 +195,7 @@ namespace Arcade.Compose.Editing
 
 		private void OnDestroy()
 		{
+			if (ArcGameplayManager.Instance) ArcGameplayManager.Instance.OnChartLoad.RemoveListener(PreparePanelLayout);
 			AdeSelectionManager.Instance.NoteEventListeners.Remove(this);
 			AdeCommandManager.Instance.onCommandExecuted -= OnCommandExecuted;
 		}

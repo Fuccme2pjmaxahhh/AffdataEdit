@@ -116,9 +116,8 @@ namespace Arcade.Compose
 
 		private void Start()
 		{
-			CollectRoots();
 			AddToggle();
-			Sweep();
+			Refresh();
 		}
 
 		private void LateUpdate()

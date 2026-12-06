@@ -482,21 +482,9 @@ namespace Arcade.Compose
 				return (Application.platform == RuntimePlatform.OSXPlayer ? folder.Parent : folder).FullName;
 			}
 		}
-		public string SkinFolderPath
-		{
-			get
-			{
-				return Path.Combine(InstallFolderPath, "Skin");
-			}
-		}
-
-		public string ExternalBackgroundFolderPath
-		{
-			get
-			{
-				return Path.Combine(InstallFolderPath, "Background");
-			}
-		}
+		private string skinFolder, backgroundFolder;
+		public string SkinFolderPath => skinFolder ?? (skinFolder = Path.Combine(InstallFolderPath, "Skin"));
+		public string ExternalBackgroundFolderPath => backgroundFolder ?? (backgroundFolder = Path.Combine(InstallFolderPath, "Background"));
 		private void Awake()
 		{
 			Instance = this;
@@ -861,7 +849,7 @@ namespace Arcade.Compose
 			foreach (var preset in AppearancePresetCatalog.All)
 			{
 				string path = AppearancePresetCatalog.BackgroundPath(preset.Background, ExternalBackgroundFolderPath);
-				if (!File.Exists(path) || skinData.BackgroundDatas.ContainsKey(preset.Background)) continue;
+				if (path == null || skinData.BackgroundDatas.ContainsKey(preset.Background)) continue;
 				skinData.BackgroundDatas.Add(preset.Background, new BackgroundData
 				{
 					FromPreset = true,
@@ -1181,6 +1169,8 @@ namespace Arcade.Compose
 		}
 		private Texture2D LoadTexture2D(string path, List<UnityEngine.Object> resourceList)
 		{
+			// Most overrides are absent in a default skin.
+			if (!File.Exists(path)) return null;
 			Texture2D texture = Loader.LoadTexture2D(path);
 			if (texture != null)
 			{

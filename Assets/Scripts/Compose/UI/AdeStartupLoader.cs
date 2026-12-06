@@ -15,6 +15,7 @@ namespace Arcade.Compose
     {
         private const string EditorScene = "ArcEditor";
         private const float SweepPeriod = 1.3f;
+        [SerializeField] private TMP_FontAsset titleFont, subtitleFont, bodyFont;
         private TextMeshProUGUI status, percentage, promptTitle, promptBody, primaryLabel, secondaryLabel;
         private Image progress, sweep;
         private CanvasGroup surface;
@@ -27,6 +28,7 @@ namespace Arcade.Compose
         private float displayedFill, barTarget, sweepTime;
         private bool fadeNextStatus;
         private string swapTarget;
+        private bool zeroAlreadyVisible;
 
         // One fading group. Only transitions run coroutines; hidden groups are deactivated.
         private sealed class Fader
@@ -44,19 +46,17 @@ namespace Arcade.Compose
             Application.targetFrameRate = 60;
             BuildSurface();
             surface.alpha = 0;
+            BuildLabels();
         }
 
         private IEnumerator Start()
         {
             // Restore the actual OS window before presenting text or the logo. The
             // main scene must not resize this window again during its activation.
-            var font = Resources.LoadAsync<TMP_FontAsset>("AffdataEdit/Fonts/EditorUI SDF");
+            bool checkUpdates = AdeUpdateChecker.ShouldCheck;
             yield return AdeWindowState.RestoreStartup();
             surface.alpha = 1;
-            // Let the logo draw while the font request finishes.
-            yield return font;
-            BuildLabels();
-            if (AdeUpdateChecker.ShouldCheck)
+            if (checkUpdates)
             {
                 var checker = new GameObject(nameof(AdeUpdateChecker)).AddComponent<AdeUpdateChecker>();
                 var eventObject = new GameObject("StartupInput", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -69,6 +69,9 @@ namespace Arcade.Compose
                 SetHidden(loadInfo);
                 sweepFader.Group.gameObject.SetActive(true);
                 status.text = "正在检查最新版本…";
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+                if (!Application.isBatchMode) StartCoroutine(PresentAfterFirstFrame(false));
+#endif
                 yield return checker.RunAtStartup(ShowCheckState).ToCoroutine();
                 prompt.Group.interactable = prompt.Group.blocksRaycasts = false;
                 // Disable before scene activation so there is never more than one active EventSystem.
@@ -86,10 +89,17 @@ namespace Arcade.Compose
                 Run(loadInfo, true, 0);
                 yield return RemovePromptAfterFade();
             }
-            // Present a complete frame before asking Unity to load the large scene.
+            // Present the full startup page before advancing the bar.
             SetProgress(0, "正在准备编辑器");
-            yield return null;
-            if (!Application.CanStreamedLevelBeLoaded(EditorScene))
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (!checkUpdates && !Application.isBatchMode) yield return PresentAfterFirstFrame(true);
+#endif
+            double zeroShownAt = Time.realtimeSinceStartupAsDouble;
+            AsyncOperation loading = BeginEditorLoad();
+            // The compositor opens the window over several refreshes. Keep the
+            // submitted zero frame readable while Unity streams the scene.
+            do { yield return null; } while (!zeroAlreadyVisible && Time.realtimeSinceStartupAsDouble - zeroShownAt < .16);
+            if (loading == null)
             {
                 swapTarget = null;
                 status.text = "无法载入编辑器，请检查安装文件";
@@ -98,8 +108,6 @@ namespace Arcade.Compose
                 yield break;
             }
 
-            AsyncOperation loading = SceneManager.LoadSceneAsync(EditorScene, LoadSceneMode.Single);
-            loading.allowSceneActivation = false;
             while (loading.progress < .9f)
             {
                 // Unity reserves the final 10% of its progress for scene activation.
@@ -113,16 +121,15 @@ namespace Arcade.Compose
             swapTarget = "正在打开编辑器…";
             Coroutine openingLabel = StartCoroutine(SwapStatus(.3f, .08f, .12f));
             yield return AdeWindowState.WaitForStableSize();
+            // Scene activation runs Awake/Start on the UI thread. Submit the
+            // fully opaque caption and completed bar before giving it that thread.
             yield return openingLabel;
             while (displayedFill < 1) yield return null;
+            yield return null;
             Application.targetFrameRate = previousFrameRate;
             loading.allowSceneActivation = true;
             yield return loading;
-            // sceneLoaded precedes Start; give scene scripts and their next-frame UI
-            // construction a chance to finish before exposing the editor.
             yield return null;
-            yield return null;
-            if (Editing.AdeValueEditor.Instance) Editing.AdeValueEditor.Instance.PreparePanelLayout();
 
             // The editor's first frames can be long. Wait (at most 0.5 s) for a normal frame,
             // then cap each fade step so one slow frame cannot finish the 0.16 s fade at once.
@@ -149,6 +156,41 @@ namespace Arcade.Compose
 #endif
             Destroy(gameObject);
         }
+
+        private static AsyncOperation BeginEditorLoad()
+        {
+            if (!Application.CanStreamedLevelBeLoaded(EditorScene)) return null;
+            var loading = SceneManager.LoadSceneAsync(EditorScene, LoadSceneMode.Single);
+            loading.allowSceneActivation = false;
+            return loading;
+        }
+
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        private IEnumerator PresentAfterFirstFrame(bool rememberZero)
+        {
+            // EndOfFrame is before the swap. Wait until the next player loop so
+            // the composed window opens on a frame with the title and status.
+            yield return new WaitForEndOfFrame();
+            yield return null;
+            int width = Screen.width, height = Screen.height;
+            ulong key = rememberZero ? AdeWindowState.GetStartupFrameKey(width, height) : 0;
+            zeroAlreadyVisible = AdeWindowState.PresentStartupWindow() != 0;
+            if (key == 0) yield break;
+            // Capture the opaque Unity canvas while it still reads 0%. A change
+            // in size, DPI, theme or player build invalidates the native preview.
+            yield return new WaitForEndOfFrame();
+            if (width != Screen.width || height != Screen.height) yield break;
+            var frame = ScreenCapture.CaptureScreenshotAsTexture();
+            if (!frame) yield break;
+            try
+            {
+                if (frame.width != width || frame.height != height) yield break;
+                var pixels = frame.GetPixels32();
+                _ = System.Threading.Tasks.Task.Run(() => AdeWindowState.SaveStartupFrame(key, width, height, pixels));
+            }
+            finally { Destroy(frame); }
+        }
+#endif
 
         private IEnumerator RemovePromptAfterFade()
         {
@@ -446,26 +488,28 @@ namespace Arcade.Compose
         private void BuildLabels()
         {
             var palette = AdeUiTheme.Current;
-            var title = Label("Title", content, "AffdataEdit", 37, palette.Text);
+            var title = Label("Title", content, "AffdataEdit", 37, palette.Text, titleFont);
             Place(title.rectTransform, 74, 1, 366, 48);
             title.characterSpacing = -.8f;
-            var subtitle = Label("Subtitle", content, "CHART EDITOR", 12, palette.Muted);
+            var subtitle = Label("Subtitle", content, "CHART EDITOR", 12, palette.Muted, subtitleFont);
             Place(subtitle.rectTransform, 76, 49, 320, 20);
             subtitle.characterSpacing = 4;
 
-            status = Label("Status", track.Rect, "", 19, palette.Text);
+            // Update messages may contain arbitrary text; the local loader uses
+            // the same Noto face with all of its startup glyphs already baked.
+            status = Label("Status", track.Rect, "", 19, palette.Text, AdeUpdateChecker.ShouldCheck ? null : bodyFont);
             status.gameObject.AddComponent<CanvasGroup>();
             Place(status.rectTransform, 0, 139, 340, 30);
             loadInfo = MakeGroup("LoadInfo", track.Rect, 0, 0, 440, 236);
-            percentage = Label("Percentage", loadInfo.Rect, "", 19, palette.Muted);
+            percentage = Label("Percentage", loadInfo.Rect, "", 19, palette.Muted, bodyFont);
             percentage.alignment = TextAlignmentOptions.Right;
             Place(percentage.rectTransform, 340, 139, 100, 30);
-            var detail = Label("Detail", loadInfo.Rect, "资源  /  界面  /  工作区", 12, palette.Muted);
+            var detail = Label("Detail", loadInfo.Rect, "资源  /  界面  /  工作区", 12, palette.Muted, bodyFont);
             Place(detail.rectTransform, 0, 203, 440, 22);
             detail.characterSpacing = 1;
 
             var version = Label("Version", canvasRoot, "AFFDATAEDIT   /   " + Application.version,
-                11, palette.Muted);
+                11, palette.Muted, bodyFont);
             version.characterSpacing = 1;
             version.alignment = TextAlignmentOptions.Center;
             version.rectTransform.anchorMin = version.rectTransform.anchorMax = new Vector2(.5f, 0);
@@ -483,14 +527,17 @@ namespace Arcade.Compose
             return image;
         }
 
-        private static TextMeshProUGUI Label(string name, Transform parent, string value, float size, Color color)
+        private static TextMeshProUGUI Label(string name, Transform parent, string value, float size, Color color, TMP_FontAsset typeface = null)
         {
-            var label = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
-            label.transform.SetParent(parent, false);
-            AdeEditorText.Configure(label, size);
+            var item = new GameObject(name, typeof(RectTransform));
+            item.SetActive(false);
+            item.transform.SetParent(parent, false);
+            var label = item.AddComponent<TextMeshProUGUI>();
+            AdeEditorText.Configure(label, size, typeface);
             label.alignment = TextAlignmentOptions.MidlineLeft;
             label.color = color;
             label.text = value;
+            item.SetActive(true);
             return label;
         }
 

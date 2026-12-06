@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory(prefix="affdata-caption-") as directory:
     subprocess.run(["rc", "/nologo", "caption.rc"], cwd=build, check=True)
     subprocess.run([
         "cl", "/nologo", "/W4", "/WX", "/std:c++17", "/EHsc", "/O2", "/MT", "/LD", "/guard:cf",
-        str(source / "WindowCaption.cpp"), "caption.res", "user32.lib", "comctl32.lib", "shell32.lib", "windowsapp.lib",
+        str(source / "WindowCaption.cpp"), "caption.res", "user32.lib", "comctl32.lib", "shell32.lib", "windowsapp.lib", "dwmapi.lib", "cabinet.lib", "gdi32.lib",
         "/link", "/machine:x64", "/Brepro", f"/out:{target.name}",
     ], cwd=build, check=True)
     shutil.copyfile(build / target.name, target)

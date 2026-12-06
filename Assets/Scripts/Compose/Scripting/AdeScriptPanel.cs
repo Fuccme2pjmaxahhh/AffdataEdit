@@ -52,7 +52,7 @@ namespace Arcade.Compose.Scripting
 
         private async UniTaskVoid InitializeAsync()
         {
-            // Let the chart tools panel bind its rows first; their runtime icons are cloned too.
+            // The toolbar and source card finish their own setup in Start.
             await UniTask.NextFrame(destroyCancellationToken);
             if (!Build())
             {
@@ -60,6 +60,14 @@ namespace Arcade.Compose.Scripting
                 return;
             }
             AdeScriptLibrary.Reported += ShowStatus;
+            card.Opened += LoadOnFirstOpen;
+        }
+
+        private void LoadOnFirstOpen()
+        {
+            card.Opened -= LoadOnFirstOpen;
+            // Script forms clone the chart tools' bound rows, including their icons.
+            AdeChartToolsPanel.Instance.EnsureViewBound();
             Reload();
         }
 
@@ -92,6 +100,7 @@ namespace Arcade.Compose.Scripting
 
         private void OnDestroy()
         {
+            if (card) card.Opened -= LoadOnFirstOpen;
             categorySelector?.Dispose();
             StopFormMotions();
             AdeScriptLibrary.Reported -= ShowStatus;

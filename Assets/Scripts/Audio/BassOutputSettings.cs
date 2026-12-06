@@ -28,13 +28,14 @@ namespace Arcade.Audio
 
         private static int NormalizeBuffer(int value) => value == 20 || value == 50 ? value : 30;
 
-        internal static uint ConfigureDevice()
+        internal static uint DeviceFlags => IsWindows && DirectSound ? DeviceDirectSound : 0;
+
+        internal static void ConfigureDeviceBuffer(int milliseconds)
         {
-            if (!IsWindows) return 0;
+            if (milliseconds == 0) return;
             // Device buffering must be configured before BASS_Init; changes in settings
             // are saved for the next launch so playing streams are left intact.
-            BassNative.Check(BassNative.BASS_SetConfig(ConfigDeviceBuffer, (uint)BufferMilliseconds), "set Windows output buffer");
-            return DirectSound ? DeviceDirectSound : 0;
+            BassNative.Check(BassNative.BASS_SetConfig(ConfigDeviceBuffer, (uint)milliseconds), "set Windows output buffer");
         }
     }
 }

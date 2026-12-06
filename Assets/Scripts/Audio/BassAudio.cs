@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace Arcade.Audio
@@ -57,15 +58,60 @@ namespace Arcade.Audio
         }
         private static int outputLatencyMs;
 
+        // Only native calls run on the worker. Settings and GameObjects stay on
+        // Unity's main thread, which also owns adoption and shutdown of this task.
+        private static Task<int> openingDevice;
+
+        internal static void PreloadOutputDevice()
+        {
+            if (instance || openingDevice != null) return;
+            uint flags = BassOutputSettings.DeviceFlags;
+            int buffer = BassOutputSettings.BufferMilliseconds;
+            openingDevice = Task.Run(() =>
+            {
+                OpenDevice(flags, buffer);
+                return BassNative.BASS_GetDevice();
+            });
+            Application.quitting += ReleaseUnclaimedDevice;
+        }
+
+        private static void AdoptOpeningDevice()
+        {
+            var pending = openingDevice;
+            openingDevice = null;
+            Application.quitting -= ReleaseUnclaimedDevice;
+            int device = pending.GetAwaiter().GetResult();
+            // BASS device selection belongs to the calling thread.
+            BassNative.Check(BassNative.BASS_SetDevice(device), "select initialized device");
+        }
+
+        private static void ReleaseUnclaimedDevice()
+        {
+            try { AdoptOpeningDevice(); }
+            catch (System.Exception error)
+            {
+                UnityEngine.Debug.LogWarning("Audio device was unavailable at shutdown: " + error.Message);
+                return;
+            }
+            BassNative.BASS_Free();
+        }
+
+        private static void OpenDevice(uint flags, int buffer)
+        {
+            BassOutputSettings.ConfigureDeviceBuffer(buffer);
+            // Native state can survive an Editor domain reload. Error 14 means the
+            // device is already initialized and can be reused by the new owner.
+            if (!BassNative.BASS_Init(-1, 48000, flags | BassNative.DeviceLatency, System.IntPtr.Zero, System.IntPtr.Zero)
+                && BassNative.BASS_ErrorGetCode() != 14)
+                BassNative.Check(false, "initialize");
+        }
+
         internal static void EnsureInitialized()
         {
             if (instance) return;
-            uint flags = BassOutputSettings.ConfigureDevice() | BassNative.DeviceLatency;
-            // Native state can survive an Editor domain reload. Error 14 means the
-            // device is already initialized and can be reused by the new owner.
-            if (!BassNative.BASS_Init(-1, 48000, flags, System.IntPtr.Zero, System.IntPtr.Zero)
-                && BassNative.BASS_ErrorGetCode() != 14)
-                BassNative.Check(false, "initialize");
+            if (openingDevice != null) AdoptOpeningDevice();
+            else OpenDevice(BassOutputSettings.DeviceFlags,
+                BassOutputSettings.IsWindows ? BassOutputSettings.BufferMilliseconds : 0);
             // Keep silence flowing while editing so the device need not wake on play.
             BassNative.Check(BassNative.BASS_SetConfig(50, 1), "keep audio output active"); // BASS_CONFIG_DEV_NONSTOP
             BassNative.BASS_SetConfig(0, 100); // output buffer in milliseconds

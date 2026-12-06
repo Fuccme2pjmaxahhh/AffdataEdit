@@ -34,7 +34,7 @@ namespace Arcade.Compose
         private readonly List<Image> checks = new List<Image>();
         private readonly AdeDialog[] sources = new AdeDialog[Titles.Length];
         private readonly List<BorrowedRow> rows = new List<BorrowedRow>();
-        private AdeSingleDialog dialog;
+        private AdeSingleDialog dialog, settingsTemplate;
         private RectTransform view;
         private Sprite checkmark;
         private Image sidebar, divider;
@@ -89,6 +89,19 @@ namespace Arcade.Compose
                 compose.LeftBarView.Find("Top/SaveMode").gameObject.SetActive(true);
                 return;
             }
+            // Routing and the live spectrum are needed immediately; the hidden
+            // settings controls are only used once a page is opened.
+            settingsTemplate = template;
+            gameObject.AddComponent<AdeAudioSpectrum>();
+            Ready = true;
+            Instance = this;
+            BindEntries();
+        }
+
+        private void BuildSettings()
+        {
+            var compose = ArcadeComposeManager.Instance;
+            var settings = AdeUiKit.Content(settingsTemplate);
             font = AdeEditorText.Font;
             checkmark = Resources.Load<Sprite>("AffdataEdit/Icons/Checkmark");
             if (Arcade.Audio.BassOutputSettings.IsWindows) AdeAudioOutputSettings.AddTo(compose);
@@ -120,13 +133,10 @@ namespace Arcade.Compose
                 Transform wrapper = content.Find("Wraper");
                 foreach (Transform row in wrapper ? wrapper : content) Register(row, (Page)i);
             }
-            Build(template);
+            Build(settingsTemplate);
             darkToggle = rows.First(r => r.Row.name == "DarkUi").Row.GetComponentInChildren<Toggle>(true);
             foreach (var row in rows)
                 checks.AddRange(row.Row.GetComponentsInChildren<Toggle>(true).Select(t => t.graphic as Image).Where(i => i));
-            Ready = true;
-            Instance = this;
-            BindEntries();
         }
 
         private void Register(Transform row, Page page)
@@ -347,7 +357,6 @@ namespace Arcade.Compose
                 UpdateSpectrumTuningRows();
             });
             BuildSpectrumTuning(parent);
-            gameObject.AddComponent<AdeAudioSpectrum>();
         }
 
         private void BuildContextMenuSetting(Transform parent)
@@ -509,6 +518,7 @@ namespace Arcade.Compose
         public void Show(Page page)
         {
             if (!Ready) return;
+            if (!dialog) BuildSettings();
             if (page == Page.Account && !accountAction) page = Page.General;
             if (mounted) Select(page);
             else activePage = page;
@@ -609,7 +619,7 @@ namespace Arcade.Compose
 
         private void LateUpdate()
         {
-            if (!Ready) return;
+            if (!dialog) return;
             var canvas = ArcadeComposeManager.Instance.EditorCanvas.rect;
             view.sizeDelta = new Vector2(Mathf.Min(1060, canvas.width - 100), Mathf.Min(760, canvas.height - 100));
             if (!dialog.View.activeSelf) return;

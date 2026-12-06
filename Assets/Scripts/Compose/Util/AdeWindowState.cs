@@ -61,6 +61,7 @@ namespace Arcade.Compose
                 instance.placement = new AdeWindowPlacement();
             }
             ArcadePreference preference = ArcadeComposeManager.ReadPreferences();
+            if (preference.AutoOutputLatency) Arcade.Audio.BassAudio.PreloadOutputDevice();
             startupResolution = string.IsNullOrEmpty(preference.ScreenResolution)
                 ? AdeScreenResolution.GetDefaultResolution(Screen.mainWindowDisplayInfo.workArea)
                 : preference.ScreenResolution;
@@ -168,6 +169,15 @@ namespace Arcade.Compose
 
         [DllImport("AffdataWindowCaption", ExactSpelling = true)]
         private static extern IntPtr GetStartupWindow();
+
+        [DllImport("AffdataWindowCaption", ExactSpelling = true)]
+        internal static extern int PresentStartupWindow();
+
+        [DllImport("AffdataWindowCaption", ExactSpelling = true)]
+        internal static extern ulong GetStartupFrameKey(int width, int height);
+
+        [DllImport("AffdataWindowCaption", ExactSpelling = true)]
+        internal static extern void SaveStartupFrame(ulong key, int width, int height, [In] Color32[] pixels);
 
         private IEnumerator ApplyStartupPlacement()
         {

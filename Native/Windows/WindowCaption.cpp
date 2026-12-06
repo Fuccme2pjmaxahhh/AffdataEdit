@@ -3,12 +3,14 @@
 #define NOMINMAX
 #include <windows.h>
 #include <commctrl.h>
+#include <dwmapi.h>
 #include <shellapi.h>
 #include <roapi.h>
 #include <winrt/Windows.Data.Json.h>
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include "StartupFrame.h"
 
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 static constexpr UINT_PTR captionSubclass = 1;
@@ -21,6 +23,7 @@ struct StartupPlacement
     bool maximized = false;
     bool fullscreen = false;
     winrt::hstring resolution;
+    winrt::hstring theme;
 };
 
 static void ReadStartupPlacement(StartupPlacement& placement)
@@ -37,6 +40,8 @@ static void ReadStartupPlacement(StartupPlacement& placement)
     JsonObject settings{nullptr};
     if (!JsonObject::TryParse(winrt::to_hstring(json), settings) || settings.GetNamedNumber(L"version", 0) != 1)
         return;
+    bool dark = settings.GetNamedNumber(L"darkMode", 1) != 0;
+    placement.theme = (dark ? L"dark/" : L"light/") + settings.GetNamedString(dark ? L"darkTheme" : L"lightTheme", L"");
     auto general = settings.GetNamedObject(L"general", nullptr);
     placement.fullscreen = general && general.GetNamedBoolean(L"Fullscreen", false);
     if (general) placement.resolution = general.GetNamedString(L"ScreenResolution", L"");
@@ -52,6 +57,8 @@ static void ReadStartupPlacement(StartupPlacement& placement)
 }
 
 static HWND startupWindow;
+static HWND awaitingStartupFrame;
+static bool cloaked, pendingShow;
 static HWND priming;
 static bool startupComplete;
 static bool keepGeometry;
@@ -68,6 +75,38 @@ extern "C" __declspec(dllexport) void __stdcall FinishStartupPlacement()
 extern "C" __declspec(dllexport) HWND __stdcall GetStartupWindow()
 {
     return startupWindow;
+}
+
+extern "C" __declspec(dllexport) uint64_t __stdcall GetStartupFrameKey(int width, int height)
+{
+    RECT r{};
+    if (!awaitingStartupFrame || StartupFrame::cover || !GetClientRect(awaitingStartupFrame, &r) ||
+        width != r.right || height != r.bottom || uint64_t(width)*height > StartupFrame::maxPixels) return 0;
+    return StartupFrame::key;
+}
+
+extern "C" __declspec(dllexport) void __stdcall SaveStartupFrame(uint64_t key, int width, int height, DWORD* rgba)
+{
+    try { StartupFrame::Save(key, width, height, rgba); }
+    catch (const std::exception&) { OutputDebugStringW(L"AffdataEdit: startup frame cache unavailable.\n"); }
+}
+
+extern "C" __declspec(dllexport) int __stdcall PresentStartupWindow()
+{
+    HWND window = awaitingStartupFrame;
+    if (!window) return 0;
+    bool covered = StartupFrame::cover && !cloaked;
+    StartupFrame::Close();
+    awaitingStartupFrame = nullptr;
+    if (cloaked)
+    {
+        BOOL hide = FALSE;
+        DwmSetWindowAttribute(window, DWMWA_CLOAK, &hide, sizeof(hide));
+    }
+    else if (pendingShow)
+        ShowWindow(window, SW_SHOWNA);
+    cloaked = pendingShow = false;
+    return covered ? 1 : 0;
 }
 
 // With no saved bounds, use the same first-run client size as AdeScreenResolution.
@@ -98,9 +137,8 @@ static RECT DefaultPlacement(HWND window, const MONITORINFO& monitor, const winr
     return {x, y, x + w, y + h};
 }
 
-// Interactive launches can show the positioned frame before the graphics device
-// is ready. Embedded, batch and explicitly hidden/minimized launches retain
-// their caller's show schedule.
+// Embedded, batch and explicitly hidden/minimized launches keep their caller's
+// presentation schedule.
 static int InitialShowCommand()
 {
     STARTUPINFOW info{};
@@ -133,6 +171,15 @@ static int InitialShowCommand()
 
 static void PlaceStartupWindow(HWND window)
 {
+    int command = InitialShowCommand();
+    if (command != SW_HIDE)
+    {
+        // Keep the swap chain renderable and the real normal/maximized geometry
+        // available to Unity without compositing an empty client area.
+        awaitingStartupFrame = window;
+        BOOL hide = TRUE;
+        cloaked = SUCCEEDED(DwmSetWindowAttribute(window, DWMWA_CLOAK, &hide, sizeof(hide)));
+    }
     StartupPlacement settings;
     HRESULT apartment = RoInitialize(RO_INIT_SINGLETHREADED);
     if (SUCCEEDED(apartment) || apartment == RPC_E_CHANGED_MODE)
@@ -176,12 +223,22 @@ static void PlaceStartupWindow(HWND window)
     }
     startupWindow = window;
     keepGeometry = true;
-    int command = InitialShowCommand();
-    if (command != SW_HIDE)
+    if (cloaked)
     {
-        // Unity assigns the product title later, when its renderer starts.
-        if (!GetWindowTextLengthW(window)) SetWindowTextW(window, L"AffdataEdit");
-        ShowWindow(window, command);
+        try
+        {
+            if (StartupFrame::Open(window, pluginModule, settings.theme))
+            {
+                if (!GetWindowTextLengthW(window)) SetWindowTextW(window, L"AffdataEdit");
+                ShowWindow(window, command);
+                RedrawWindow(StartupFrame::cover, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
+                BOOL hide = FALSE;
+                if (StartupFrame::painted && SUCCEEDED(DwmSetWindowAttribute(window, DWMWA_CLOAK, &hide, sizeof(hide))))
+                    cloaked = false;
+                else StartupFrame::Close();
+            }
+        }
+        catch (const std::exception&) { StartupFrame::Close(); }
     }
 }
 
@@ -222,6 +279,12 @@ static LRESULT CALLBACK CaptionProc(HWND window, UINT message, WPARAM kind,
         break;
     case WM_WINDOWPOSCHANGING:
         if (window == priming) reinterpret_cast<WINDOWPOS*>(value)->flags &= ~SWP_SHOWWINDOW;
+        if (window == awaitingStartupFrame && !cloaked && !StartupFrame::cover)
+        {
+            auto position = reinterpret_cast<WINDOWPOS*>(value);
+            if (position->flags & SWP_SHOWWINDOW) pendingShow = true;
+            position->flags &= ~SWP_SHOWWINDOW;
+        }
         if (window == startupWindow && keepGeometry && !IsIconic(window))
         {
             auto position = reinterpret_cast<WINDOWPOS*>(value);
@@ -231,6 +294,10 @@ static LRESULT CALLBACK CaptionProc(HWND window, UINT message, WPARAM kind,
             position->flags |= SWP_NOMOVE | SWP_NOSIZE;
             return result;
         }
+        break;
+    case WM_SIZE:
+        if (window == awaitingStartupFrame && StartupFrame::cover)
+            SetWindowPos(StartupFrame::cover, nullptr, 0, 0, LOWORD(value), HIWORD(value), SWP_NOACTIVATE | SWP_NOZORDER);
         break;
     case WM_SYSCOMMAND:
         if ((kind & 0xfff0) != SC_MOVE && (kind & 0xfff0) != SC_SIZE && (kind & 0xfff0) != SC_MAXIMIZE
@@ -256,6 +323,12 @@ static LRESULT CALLBACK CaptionProc(HWND window, UINT message, WPARAM kind,
     case WM_NCDESTROY:
     {
         if (window == startupWindow) startupWindow = nullptr;
+        if (window == awaitingStartupFrame)
+        {
+            StartupFrame::Close();
+            awaitingStartupFrame = nullptr;
+            cloaked = pendingShow = false;
+        }
         RemoveWindowSubclass(window, CaptionProc, id);
         LRESULT result = DefSubclassProc(window, message, kind, value);
         DestroyIcon(caption);

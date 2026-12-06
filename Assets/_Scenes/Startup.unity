@@ -44,6 +44,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 83fc7e41dd6d4a58a6fcd4c862702b91, type: 3}
   m_Name:
   m_EditorClassIdentifier:
+  titleFont: {fileID: 11400000, guid: 2f1b65e2ceff30e4e892be198de5b554, type: 2}
+  subtitleFont: {fileID: 11400000, guid: 4fcd29478146ed341a84a249404b5ddd, type: 2}
+  bodyFont: {fileID: 11400000, guid: e9e48920ef7a48842b076f6f122b179d, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

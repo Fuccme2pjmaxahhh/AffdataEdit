@@ -124,7 +124,11 @@ namespace Arcade.Compose.Dialog
 		{
 			tabSelector?.Dispose();
             Dialog.OnClose -= OnClose;
-			if (sideCard) sideCard.Closed -= OnClose;
+			if (sideCard)
+			{
+				sideCard.Closed -= OnClose;
+				sideCard.Opened -= EnsureBackgroundPage;
+			}
 			if (appearanceDialog) { ArcSkinManager.Instance?.SingleDialogs.Remove(appearanceDialog); Destroy(appearanceDialog.gameObject); }
 		}
 
@@ -154,9 +158,9 @@ namespace Arcade.Compose.Dialog
 			SideDropdown.AddOptions(new List<string> { "Light", "Conflict", "Colorless", "Lephon", "Dark Lephon" });
 			LoadSkinOptions();
 			VerifySkinOptions();
-			LoadExternalBackgroundOptions();
 			VerifyExternalBackgroundOptions();
 			Initialize();
+			if (sideCard) sideCard.Opened += EnsureBackgroundPage;
 			BuildAppearanceEntry();
 			Debug.Log($"skin:{JsonConvert.SerializeObject(preference)}");
 		}
@@ -203,7 +207,26 @@ namespace Arcade.Compose.Dialog
 			}
 			NoteDropdown.AddOptions(notes);
 			NoteDropdown.transform.parent.gameObject.SetActive(notes.Count > 1);
+		}
 
+		private void EnsureBackgroundPage()
+		{
+			if (preference.Customize)
+			{
+				if (ExternalBackgroundButtons != null) return;
+				LoadExternalBackgroundOptions();
+			}
+			else
+			{
+				if (InternalBackgroundButtons != null) return;
+				LoadPresetBackgroundOptions();
+			}
+			CurrentBackgroundOption?.SetSelected(true);
+			UpdateBackgroundFilterResult(preference.Customize ? customBackgroundSearch.text : BackgroundSearchInput.text);
+		}
+
+		private void LoadPresetBackgroundOptions()
+		{
 			if (InternalBackgroundButtons != null)
 			{
 				foreach (AdeSkinBackgroundOption option in InternalBackgroundButtons.Values)
@@ -364,6 +387,7 @@ namespace Arcade.Compose.Dialog
 
 		private void LateUpdate()
 		{
+			if (sideCard && !sideCard.IsOpen) return;
 			if (tabThemeRevision != AdeUiTheme.Revision) UpdateTabs();
             tabSelector?.Refresh();
             if (skinView && ArcadeComposeManager.Instance)
@@ -390,6 +414,7 @@ namespace Arcade.Compose.Dialog
 		{
 			if (!presetPage || !customPage) return;
 			tabThemeRevision = AdeUiTheme.Revision;
+			if (!sideCard || sideCard.IsOpen) EnsureBackgroundPage();
 			presetPage.SetActive(!preference.Customize);
 			customPage.SetActive(preference.Customize);
             tabSelector?.Select(preference.Customize ? 1 : 0);
@@ -522,7 +547,7 @@ namespace Arcade.Compose.Dialog
 			BackgroundSearchInput.text = "";
 			CurrentBackgroundOption?.SetSelected(false);
 			AdeSkinHost.Instance.LoadExternalBackground();
-			LoadExternalBackgroundOptions();
+			if (ExternalBackgroundButtons != null) LoadExternalBackgroundOptions();
 			VerifyExternalBackgroundOptions();
 			Initialize();
 		}
@@ -533,6 +558,7 @@ namespace Arcade.Compose.Dialog
 			CurrentBackgroundOption?.SetSelected(false);
 			AdeSkinHost.Instance.LoadSkinDatas();
 			LoadSkinOptions();
+			if (InternalBackgroundButtons != null) LoadPresetBackgroundOptions();
 			VerifySkinOptions();
 			Initialize();
 		}
@@ -637,26 +663,20 @@ namespace Arcade.Compose.Dialog
 					regex = null;
 				}
 			}
-			int internalMatchedBgCount = 0;
-			foreach (var bgPair in InternalBackgroundButtons)
+			int ApplyFilter(Dictionary<string, AdeSkinBackgroundOption> buttons)
 			{
-				bool show = isClear || (isRegexPattern ? regex.IsMatch(bgPair.Key) : bgPair.Key.IndexOf(pattern, StringComparison.OrdinalIgnoreCase) >= 0);
-				bgPair.Value.gameObject.SetActive(show);
-				if (show)
+				if (buttons == null) return 0;
+				int matched = 0;
+				foreach (var entry in buttons)
 				{
-					internalMatchedBgCount += 1;
+					bool show = isClear || (isRegexPattern ? regex.IsMatch(entry.Key) : entry.Key.IndexOf(pattern, StringComparison.OrdinalIgnoreCase) >= 0);
+					entry.Value.gameObject.SetActive(show);
+					if (show) matched++;
 				}
+				return matched;
 			}
-			int externalMatchedBgCount = 0;
-			foreach (var bgPair in ExternalBackgroundButtons)
-			{
-				bool show = isClear || (isRegexPattern ? regex.IsMatch(bgPair.Key) : bgPair.Key.IndexOf(pattern, StringComparison.OrdinalIgnoreCase) >= 0);
-				bgPair.Value.gameObject.SetActive(show);
-				if (show)
-				{
-					externalMatchedBgCount += 1;
-				}
-			}
+			int internalMatchedBgCount = ApplyFilter(InternalBackgroundButtons);
+			int externalMatchedBgCount = ApplyFilter(ExternalBackgroundButtons);
 			InternalBackgroundLabel.text = internalMatchedBgCount > 0 ? "完整皮肤预设" : "没有匹配的皮肤预设";
 			ExternalBackgroundLabel.text = AdeSkinHost.Instance.ExternalBackgrounds.Count > 0 ? externalMatchedBgCount > 0 ? "自定义背景" : "没有匹配的自定义背景" : "没有可用的自定义背景";
 		}

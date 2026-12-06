@@ -8,6 +8,8 @@ namespace Arcade.Audio
     {
         internal const uint Decode = 0x200000, Float = 0x100, FreeSource = 0x10000, Unicode = 0x80000000;
         [DllImport("bass")] internal static extern bool BASS_Init(int device, uint frequency, uint flags, IntPtr window, IntPtr clsid);
+        [DllImport("bass")] internal static extern int BASS_GetDevice();
+        [DllImport("bass")] internal static extern bool BASS_SetDevice(int device);
         [DllImport("bass")] internal static extern bool BASS_Free();
         // Device info; latency is only measured when BASS_Init gets DeviceLatency.
         internal const uint DeviceLatency = 0x100;

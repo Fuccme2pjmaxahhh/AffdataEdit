@@ -92,11 +92,12 @@ namespace Arcade.Compose
         {
             Instance = this;
             var timing = AdeTimingEditor.Instance;
-            BindView();
-            Canvas.preWillRenderCanvases += SynchronizeVirtualRows;
-            Canvas.willRenderCanvases += SynchronizeVirtualRows;
-            pageSelector = new AdeAnimatedTabs(tabs);
-            groupSelector = new AdeAnimatedTabs(groupTabs);
+            for (int i = 0; i < entries.Length; i++)
+            {
+                var page = (Page)i;
+                AdeUiKit.SetOnClick(entries[i], () => Toggle(page));
+            }
+            bottomGroup.onValueChanged.AddListener(SelectGroup);
             tabs[0].GetComponentInChildren<TMP_Text>(true).text = "Timing";
             foreach (var label in ArcadeComposeManager.Instance.BottomBarView.GetComponentsInChildren<TMP_Text>(true))
                 if (label.text == "时间组") label.text = "Timing";
@@ -112,9 +113,9 @@ namespace Arcade.Compose
             ArcGameplayManager.Instance.OnChartLoad.AddListener(OnChartLoad);
             AdeCommandManager.Instance.onCommandExecuted += OnCommand;
             ready = true;
-            Refresh();
             panel.gameObject.SetActive(false);
-            ApplyTheme();
+            Refresh();
+            UpdateHighlights();
         }
 
         private void OnDestroy()
@@ -139,9 +140,10 @@ namespace Arcade.Compose
         private void LateUpdate()
         {
             if (!ready) return;
-            pageSelector?.Refresh(); groupSelector?.Refresh();
             if (lastChart != ArcGameplayManager.Instance.Chart || lastGroup != AdeTimingEditor.Instance.currentTimingGroup) dirty = true;
             if (dirty) Refresh();
+            if (!expanded) return;
+            pageSelector.Refresh(); groupSelector.Refresh();
             if (revealCurrentGroup && expanded && activePage == Page.Groups)
             {
                 LayoutRebuilder.ForceRebuildLayoutImmediate(groupList);
@@ -154,9 +156,9 @@ namespace Arcade.Compose
             }
             ResizeGroupList();
             ResizeTimingList();
-            if (expanded) RefreshVirtualViewport();
+            RefreshVirtualViewport();
             if (themeRevision != AdeUiTheme.Revision) ApplyTheme();
-            if (!ArcadeComposeManager.Instance.IsEditorMode && expanded) Collapse();
+            if (!ArcadeComposeManager.Instance.IsEditorMode) Collapse();
         }
 
         internal void RevealCurrentGroup() { revealCurrentGroup = true; dirty = true; }
@@ -170,6 +172,7 @@ namespace Arcade.Compose
         public void Show(Page page)
         {
             if (!ready) return;
+            EnsureViewBound();
             AdeRightSideCards.Activate(this);
             bool opening = !expanded;
             activePage = page;
@@ -179,13 +182,24 @@ namespace Arcade.Compose
             panel.gameObject.SetActive(true);
             for (int i = 0; i < pages.Length; i++) pages[i].parent.parent.gameObject.SetActive(i == (int)page);
             ClearMessage();
-            if (dirty) Refresh();
+            if (opening || dirty) Refresh();
             else UpdateHighlights();
+            if (themeRevision != AdeUiTheme.Revision) ApplyTheme();
             if (opening)
             {
                 panelMotion.TryCancel();
                 panelMotion = AdeDialogManager.AnimateSideView(panelGroup, panel, panelGroup.alpha, 1, () => { });
             }
+        }
+
+        internal void EnsureViewBound()
+        {
+            if (pageSelector != null) return;
+            BindView();
+            pageSelector = new AdeAnimatedTabs(tabs);
+            groupSelector = new AdeAnimatedTabs(groupTabs);
+            Canvas.preWillRenderCanvases += SynchronizeVirtualRows;
+            Canvas.willRenderCanvases += SynchronizeVirtualRows;
         }
 
         public void Collapse()
@@ -235,6 +249,7 @@ namespace Arcade.Compose
             }
             SetGroupOptions(bottomGroup, groups.IndexOf(lastGroup));
             bottomGroup.interactable = lastChart != null;
+            if (!expanded) return;
             bool loaded = lastChart != null;
             pageHost.gameObject.SetActive(loaded);
             emptyState.gameObject.SetActive(!loaded);

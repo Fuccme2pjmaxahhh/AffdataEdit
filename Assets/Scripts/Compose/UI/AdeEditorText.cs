@@ -8,9 +8,9 @@ namespace Arcade.Compose
         public const float BodySize = 24, HeadingSize = 30, CaptionSize = 20;
         private static TMP_FontAsset font;
         public static TMP_FontAsset Font => font ? font : (font = Resources.Load<TMP_FontAsset>("AffdataEdit/Fonts/EditorUI SDF"));
-        public static void Configure(TMP_Text text, float size)
+        public static void Configure(TMP_Text text, float size, TMP_FontAsset typeface = null)
         {
-            text.font = Font;
+            text.font = typeface ? typeface : Font;
             text.fontSize = size;
             text.enableAutoSizing = false;
             text.richText = false;
