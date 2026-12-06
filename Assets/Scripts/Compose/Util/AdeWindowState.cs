@@ -298,7 +298,13 @@ namespace Arcade.Compose
         private void ApplyTitleBarIcon(IntPtr window)
         {
             uint dpi = GetDpiForWindow(window);
-            if (window == titleIconWindow && dpi == titleIconDpi) return;
+            if (window == titleIconWindow && dpi == titleIconDpi)
+            {
+                // Restoring a maximized Unity window can reset its small icon on the same HWND.
+                if (titleIcon != IntPtr.Zero && SendMessageW(window, GetIcon, IntPtr.Zero, IntPtr.Zero) != titleIcon)
+                    originalSmallIcon = SendMessageW(window, SetIcon, IntPtr.Zero, titleIcon);
+                return;
+            }
             ReleaseTitleBarIcon();
             titleIconWindow = window;
             titleIconDpi = dpi;
