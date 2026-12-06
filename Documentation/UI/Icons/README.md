@@ -57,4 +57,10 @@ File watching uses a folder with a lower-right sync badge. Settings uses [`mouse
 
 The final symbol groups in `../Hud/Play.svg`, `PlayPressed.svg`, `Pause.svg`, and `PausePressed.svg` use `player-play` / `player-pause`. Their button silhouettes and labels are retained. The corresponding PNGs under `Assets/Resources/AffdataEdit/Theme/Dark/PlayPause` retain their existing dimensions.
 
-Application branding and Note skin artwork are unchanged.
+## Application icon
+
+The Windows executable (title bar, taskbar, Explorer) uses a Standalone icon override, rendered to `Assets/Textures/ApplicationIconTile{1024,512,256,128,48,32}.png`: a `#2F86DD` rounded tile inset to 20/24, a white 1.5-unit outline star (tips 4–20, waist offset 2.25), a 3-unit white diamond, and 1 px brackets at 6–18 in `#A1C9F0` (55 % white over the tile). The geometry snaps to the 24 px grid because Unity generates the 24 px icon used by the title bar at 150 % scaling. Source: [application-icon-tile](application-icon-tile.svg). `ApplicationIconTile16.png` is pixel-hinted by hand (solid star, 1 px brackets).
+
+The startup screen loads `Assets/Resources/AffdataEdit/ApplicationIcon.png`: the outline mark from `Assets/Textures/ApplicationIcon.png` as a 512 px white mask, tinted in `AdeStartupLoader` with the background glow's blue (`#4AA3F0`), eased toward the theme's text colour.
+
+Note skin artwork is unchanged.

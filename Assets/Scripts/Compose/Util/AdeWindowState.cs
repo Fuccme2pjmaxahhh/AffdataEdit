@@ -43,6 +43,8 @@ namespace Arcade.Compose
         {
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             if (Application.isBatchMode) yield break;
+            using (var process = Process.GetCurrentProcess())
+                AdeWindowsShellIcon.Refresh(process.MainModule.FileName);
             var owner = new GameObject("WindowState");
             DontDestroyOnLoad(owner);
             instance = owner.AddComponent<AdeWindowState>();

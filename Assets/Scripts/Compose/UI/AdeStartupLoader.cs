@@ -405,13 +405,16 @@ namespace Arcade.Compose
             // Sits slightly above centre so the taller update prompt is optically centred.
             content.anchoredPosition = new Vector2(0, 42);
 
-            // This is the application's actual icon, imported as a small, non-readable
-            // startup copy. Keep its original artwork and color in both UI themes.
+            // The application's outline mark as a white mask, tinted with the background glow's
+            // blue, eased toward the theme's text colour (more on light themes for contrast).
             var logo = new GameObject("Mark", typeof(RectTransform), typeof(RawImage));
             logo.transform.SetParent(content, false);
-            Place((RectTransform)logo.transform, 0, -1, 50, 50);
+            // Centred on the title and subtitle block: the star spans from the title's cap
+            // height to the subtitle's baseline.
+            Place((RectTransform)logo.transform, 0, 8, 58, 58);
             var logoGraphic = logo.GetComponent<RawImage>();
             logoGraphic.texture = Resources.Load<Texture2D>("AffdataEdit/ApplicationIcon");
+            logoGraphic.color = Color.Lerp(StartupMark.Glow, palette.Text, palette.IsDark ? .15f : .35f);
             logoGraphic.raycastTarget = false;
             track = MakeGroup("Track", content, 0, 0, 440, 236);
             var railImage = Rectangle("ProgressTrack", track.Rect, palette.Border);
@@ -435,10 +438,10 @@ namespace Arcade.Compose
         {
             var palette = AdeUiTheme.Current;
             var title = Label("Title", content, "AffdataEdit", 37, palette.Text);
-            Place(title.rectTransform, 69, 1, 371, 48);
+            Place(title.rectTransform, 74, 1, 366, 48);
             title.characterSpacing = -.8f;
             var subtitle = Label("Subtitle", content, "CHART EDITOR", 12, palette.Muted);
-            Place(subtitle.rectTransform, 71, 49, 320, 20);
+            Place(subtitle.rectTransform, 76, 49, 320, 20);
             subtitle.characterSpacing = 4;
 
             status = Label("Status", track.Rect, "", 19, palette.Text);
@@ -522,7 +525,7 @@ namespace Arcade.Compose
                 new Vector2(1120, -202.1f), new Vector2(988.1f, 468.1f), new Vector2(317.9f, 600), new Vector2(988.1f, 731.9f),
                 new Vector2(1120, 1402.1f), new Vector2(1251.9f, 731.9f), new Vector2(1922.1f, 600), new Vector2(1251.9f, 468.1f),
             };
-            private static readonly Color Glow = new Color(74 / 255f, 163 / 255f, 240 / 255f);
+            internal static readonly Color Glow = new Color(74 / 255f, 163 / 255f, 240 / 255f);
 
             protected override void OnPopulateMesh(VertexHelper mesh)
             {
