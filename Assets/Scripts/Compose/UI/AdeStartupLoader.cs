@@ -142,13 +142,7 @@ namespace Arcade.Compose
             if (!Application.isBatchMode && AdeToast.Instance && AdeSettings.GetInt(AdeSettings.IconRevision) < 1)
             {
                 if (AdeSettings.HadSettingsOnLoad)
-                {
-#if UNITY_STANDALONE_OSX
-                    AdeToast.Instance.Show("macOS 应用图标已更新");
-#else
-                    AdeToast.Instance.Show("Windows 应用图标已更新");
-#endif
-                }
+                    AdeToast.Instance.Show("应用图标已更新");
                 AdeSettings.SetInt(AdeSettings.IconRevision, 1);
             }
 #endif
