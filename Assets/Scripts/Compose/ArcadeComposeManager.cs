@@ -549,6 +549,7 @@ namespace Arcade.Compose
         }
 
         private float hudPlayerBlend;
+        private CanvasGroup difficultyButtons;
         private RectTransform hudRating, hudName, hudComposer, hudDifficulties, hudDifficultyCut;
         private readonly HudMarquee nameMarquee = new HudMarquee(), composerMarquee = new HudMarquee();
         private float marqueeTime;
@@ -591,12 +592,15 @@ namespace Arcade.Compose
                     hudName = (RectTransform)rect.Find("Name");
                     hudComposer = (RectTransform)rect.Find("Composer");
                     hudDifficulties = (RectTransform)rect.Find("Difficulties");
+                    difficultyButtons = hudDifficulties.gameObject.AddComponent<CanvasGroup>();
                     hudDifficultyCut = rect.Find("DifficultyCut") as RectTransform;
                 }
                 // Measure where the window actually cuts the panel instead of assuming the
                 // 30-unit offset; the gameplay camera's projection also moves this edge.
                 float shift = VisibleHudRight(rect, -30 * hudPlayerBlend);
                 AdeTimingSlider.Instance.AlignRight(shift);
+                difficultyButtons.alpha = 1f - hudPlayerBlend;
+                difficultyButtons.blocksRaycasts = IsEditorMode;
                 hudDifficulties.anchoredPosition = new Vector2(-284 + shift, hudDifficulties.anchoredPosition.y);
                 if (hudDifficultyCut) hudDifficultyCut.anchoredPosition = new Vector2(shift, hudDifficultyCut.anchoredPosition.y);
                 // Centre the rating between the cut's near (upper) slant corner, 111.5 units

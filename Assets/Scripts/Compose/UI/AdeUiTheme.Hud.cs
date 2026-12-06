@@ -9,20 +9,36 @@ namespace Arcade.Compose
     public sealed partial class AdeUiTheme
     {
         private Material hudMaterial;
-        private static TMP_FontAsset ratingFont;
+        private static TMP_FontAsset hudRegular, hudSemibold;
+        private static Material titleShadow, artistShadow;
 
-        // AA draws the rating in Kazesawa Semibold (SIL OFL; Resources/AffdataEdit/Fonts).
-        private static TMP_FontAsset RatingFont()
+        private static TMP_FontAsset HudFont(ref TMP_FontAsset cached, string weight)
         {
-            if (ratingFont) return ratingFont;
-            var source = Resources.Load<Font>("AffdataEdit/Fonts/Kazesawa-Semibold");
+            if (cached) return cached;
+            var source = Resources.Load<Font>("AffdataEdit/Fonts/Kazesawa-" + weight);
             if (!source) return null;
-            ratingFont = TMP_FontAsset.CreateFontAsset(source);
-            if (!ratingFont) return null;
-            ratingFont.name = "Kazesawa-Semibold SDF";
-            // CJK ratings fall back to the editor font.
-            if (AdeEditorText.Font) ratingFont.fallbackFontAssetTable = new List<TMP_FontAsset> { AdeEditorText.Font };
-            return ratingFont;
+            cached = TMP_FontAsset.CreateFontAsset(source);
+            if (!cached) return null;
+            cached.name = "Kazesawa-" + weight + " SDF";
+            if (AdeEditorText.Font) cached.fallbackFontAssetTable = new List<TMP_FontAsset> { AdeEditorText.Font };
+            return cached;
+        }
+
+        private static void StyleSongField(RectTransform field, TMP_FontAsset font, ref Material shadow)
+        {
+            if (!font) return;
+            var input = field.GetComponent<TMP_InputField>();
+            if (input.fontAsset != font) input.fontAsset = font;
+            // Share the atlas with the rating, but keep the song text's shadow on its own material.
+            if (!shadow)
+            {
+                shadow = new Material(font.material);
+                shadow.EnableKeyword("UNDERLAY_ON");
+                shadow.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0, 0, 0, 100f / 255));
+                shadow.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, .5f);
+                shadow.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -.5f);
+            }
+            if (input.textComponent.fontSharedMaterial != shadow) input.textComponent.fontSharedMaterial = shadow;
         }
 
         private void StylePlaybackHud()
@@ -97,7 +113,7 @@ namespace Arcade.Compose
             var ratingInput = rating.GetComponent<TMP_InputField>();
             ratingInput.characterLimit = 0;
             var ratingText = ratingInput.textComponent;
-            var font = RatingFont();
+            var font = HudFont(ref hudSemibold, "Semibold");
             if (font) ratingText.font = font;
             // Capline centres the capitals; Midline also counted descender room and sat high.
             ratingText.alignment = TextAlignmentOptions.Capline;
@@ -118,6 +134,8 @@ namespace Arcade.Compose
             var composer = (RectTransform)panel.Find("Composer");
             composer.anchoredPosition = new Vector2(-255, -153);
             composer.sizeDelta = new Vector2(composer.sizeDelta.x, 40);
+            StyleSongField(name, HudFont(ref hudRegular, "Regular"), ref titleShadow);
+            StyleSongField(composer, font, ref artistShadow);
         }
 
         private static bool IsPlaybackHud(Graphic graphic)
