@@ -322,7 +322,7 @@ namespace Arcade.Compose
                     IEnumerable<ArcEvent> events = page.Camera ? ArcCameraManager.Instance.Cameras.Cast<ArcEvent>()
                         : ArcSceneControlManager.Instance.OrderedSceneControls;
                     foreach (var e in events)
-                        if (page.Scope.value == 1 || ((IHasTimingGroup)e).TimingGroup == lastGroup) page.Events.Add(e);
+                        if (page.Camera || page.Scope.value == 1 || ((IHasTimingGroup)e).TimingGroup == lastGroup) page.Events.Add(e);
                 }
                 page.EventsRevision = revision;
                 page.EventsChart = lastChart;
@@ -370,7 +370,8 @@ namespace Arcade.Compose
             }
             page.Scroll.gameObject.SetActive(page.Events.Count > 0);
             Size(page.Scroll.transform, -1, Mathf.Clamp(page.Events.Count, 1, 4) * (ControlHeight + 4) - 4);
-            page.Summary.text = page.Events.Count == 0 ? "当前范围暂无事件，点击「+ 当前时间」添加。" : $"{page.Events.Count} 个事件";
+            page.Summary.text = page.Events.Count == 0
+                ? (page.Camera ? "暂无事件" : "当前范围暂无事件") + "，点击「+ 当前时间」添加。" : $"{page.Events.Count} 个事件";
             page.First = -1;
             ScrollControls(page);
             FillControl(page);

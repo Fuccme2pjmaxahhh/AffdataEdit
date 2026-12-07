@@ -17,6 +17,7 @@ namespace Arcade.Compose
                 AdeUiKit.SetOnClick(tabs[i], () => Show(page));
             }
             Bind(panel, "工具页签/Close", Collapse);
+            KeepPageWidths();
             Bind(emptyState, "打开谱面/打开谱面", () => AdeProjectManager.Instance.OpenProject());
             groupScroll.onValueChanged.AddListener(_ => ScrollGroups());
             Bind(groupCount.transform.parent, "+ 新建", AddGroup);
@@ -87,6 +88,9 @@ namespace Arcade.Compose
 
         private void BindCamera(ControlPage page)
         {
+            // Cameras apply whatever timing group holds them, so the page lists all of them
+            // and drops the 显示范围 row (label + Scope only).
+            page.Scope.transform.parent.gameObject.SetActive(false);
             page.Form.transform.Find("应用参数").gameObject.SetActive(false);
             page.Form.transform.GetChild(0).gameObject.SetActive(false);
             // Keep the two vector rows, with a compact draggable label beside each field.

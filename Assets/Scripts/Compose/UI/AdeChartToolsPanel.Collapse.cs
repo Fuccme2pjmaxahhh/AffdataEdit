@@ -116,6 +116,23 @@ namespace Arcade.Compose
             StyleScrollbars();
         }
 
+        // The page scrolls used AutoHideAndExpandViewport: once a page (e.g. 属性) grew taller than
+        // the panel, the viewport lost the bar's 8 units plus 4 spacing and every control narrowed.
+        // Keep the viewport's width and draw the bar in the panel's 16-unit right padding instead.
+        private void KeepPageWidths()
+        {
+            foreach (var page in pages)
+            {
+                var scroll = page.parent.parent.GetComponent<ScrollRect>();
+                if (!scroll || !scroll.verticalScrollbar) continue;
+                scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+                // Undo any width the expanding mode already took (from both sides, as its pivot is centred).
+                scroll.viewport.sizeDelta = new Vector2(0, scroll.viewport.sizeDelta.y);
+                var bar = (RectTransform)scroll.verticalScrollbar.transform;
+                bar.anchoredPosition = new Vector2(12, bar.anchoredPosition.y);
+            }
+        }
+
         private void StyleScrollbars()
         {
             foreach (var handle in scrollHandles)

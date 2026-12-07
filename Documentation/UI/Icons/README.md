@@ -1,6 +1,6 @@
 # Tabler Outline UI icons
 
-Source: [Tabler Icons v3.49.0](https://github.com/tabler/tabler-icons/tree/v3.49.0/icons/outline), distributed under the [MIT license](LICENSE). The SVG files retain the upstream style; `folder-sync`, `mouse-right`, `user-bust`, `clock`, `file-export-list`, `clapperboard-play` and `player-play-bar` are local adaptations using the same 24-unit, rounded 2-unit strokes.
+Source: [Tabler Icons v3.49.0](https://github.com/tabler/tabler-icons/tree/v3.49.0/icons/outline), distributed under the [MIT license](LICENSE). The SVG files retain the upstream style; `folder-sync`, `mouse-right`, `user-bust`, `metronome`, `file-export-list`, `clapperboard-play` and `player-play-bar` are local adaptations using the same 24-unit, rounded 2-unit strokes.
 
 ## Image mappings
 
@@ -22,7 +22,7 @@ Existing PNG paths and GUIDs are retained so scene and prefab references remain 
 | `Assets/Textures/Icon/MDI/Undo.png` | [`arrow-back-up`](arrow-back-up.svg) |
 | `Assets/Textures/Icon/MDI/Redo.png` | [`arrow-forward-up`](arrow-forward-up.svg) |
 | `Assets/Textures/Icon/MDI/Refresh.png` | [`refresh`](refresh.svg) |
-| `Assets/Textures/Icon/MDI/Timeline.png` | [`clock`](clock.svg) |
+| `Assets/Textures/Icon/MDI/Timeline.png` | [Local metronome](metronome.svg): trapezoid body, base line and a tilted pendulum, for the Timing/SC/Camera panel |
 | `Assets/Textures/Icon/MDI/Swap.png` | [`arrows-exchange`](arrows-exchange.svg) |
 | `Assets/Textures/Icon/MDI/Grid.png` | [`grid-3x3`](grid-3x3.svg) |
 | `Assets/Textures/Icon/MDI/Check.png` | [`bug`](bug.svg) |

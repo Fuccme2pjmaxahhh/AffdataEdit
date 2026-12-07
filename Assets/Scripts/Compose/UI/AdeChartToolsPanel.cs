@@ -22,7 +22,6 @@ namespace Arcade.Compose
         private static readonly string[] Titles = { "时间组", "SC", "Camera" };
         [SerializeField] private RectTransform[] pages = new RectTransform[3];
         [SerializeField] private Button[] tabs = new Button[3];
-        [SerializeField] private Button[] entries = new Button[3];
         private readonly List<ArcTimingGroup> groups = new List<ArcTimingGroup>();
         private readonly List<Button> groupRows = new List<Button>();
         private readonly List<TMP_Text> groupDetails = new List<TMP_Text>();
@@ -92,15 +91,8 @@ namespace Arcade.Compose
         {
             Instance = this;
             var timing = AdeTimingEditor.Instance;
-            for (int i = 0; i < entries.Length; i++)
-            {
-                var page = (Page)i;
-                AdeUiKit.SetOnClick(entries[i], () => Toggle(page));
-            }
             bottomGroup.onValueChanged.AddListener(SelectGroup);
             tabs[0].GetComponentInChildren<TMP_Text>(true).text = "Timing";
-            foreach (var label in ArcadeComposeManager.Instance.BottomBarView.GetComponentsInChildren<TMP_Text>(true))
-                if (label.text == "时间组") label.text = "Timing";
             timing.View.SetActive(false);
             var timingEntry = ArcadeComposeManager.Instance.RightBarView.Find("Timing");
             if (timingEntry)
@@ -276,10 +268,6 @@ namespace Arcade.Compose
         private void UpdateHighlights()
         {
             if (timingEntryButton) AdeUiTheme.SetToolbarToggleState(timingEntryButton.image, expanded);
-            for (int i = 0; i < tabs.Length; i++)
-            {
-                Highlight(entries[i], expanded && i == (int)activePage);
-            }
             pageSelector?.Select((int)activePage);
             groupSelector?.Select(activeGroupTab);
         }
