@@ -159,8 +159,9 @@ namespace Arcade.Compose
         private void CreateDifficultyCut()
         {
             // AA marks the editable rating with a slanted, difficulty-coloured cut in the strip.
-            // Its 30-unit slant matches the difficulty buttons' angle and is kept unstretched.
-            const int width = 64, height = 60, slant = 29;
+            // Its slant (31 px over 64, as 29 over 60 before) matches the difficulty buttons'
+            // angle and is kept unstretched.
+            const int width = 64, height = 64, slant = 31;
             difficultyCutTexture = new Texture2D(width, height, TextureFormat.RGBA32, false)
             {
                 wrapMode = TextureWrapMode.Clamp,
@@ -178,7 +179,7 @@ namespace Arcade.Compose
                 }
             difficultyCutTexture.SetPixels32(pixels);
             difficultyCutTexture.Apply(false, true);
-            // 200 px per unit: the 60 px texture is the 30-unit strip height.
+            // 200 px per unit: the 64 px texture is the 32-unit strip height.
             difficultyCutSprite = Sprite.Create(difficultyCutTexture, new Rect(0, 0, width, height), Vector2.one, 200,
                 0, SpriteMeshType.FullRect, new Vector4(slant + 1, 0, 0, 0));
             var cut = new GameObject("DifficultyCut", typeof(RectTransform), typeof(Image));
@@ -186,9 +187,11 @@ namespace Arcade.Compose
             rect.SetParent(Diff.transform.parent, false);
             rect.SetSiblingIndex(Diff.transform.GetSiblingIndex());
             rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
-            // Spans the strip from just after the Eternal button to the panel edge.
-            rect.sizeDelta = new Vector2(126, 30);
-            rect.anchoredPosition = new Vector2(0, -91);
+            // Spans the strip from just after the Eternal button to the panel edge. Like AA's
+            // DiffCut it fills the strip's full height (SongInfo rows 405-548: -90 to -122),
+            // so no strip colour shows above or below it.
+            rect.sizeDelta = new Vector2(126, 32);
+            rect.anchoredPosition = new Vector2(0, -90);
             difficultyCut = cut.GetComponent<Image>();
             difficultyCut.sprite = difficultyCutSprite;
             difficultyCut.type = Image.Type.Sliced;

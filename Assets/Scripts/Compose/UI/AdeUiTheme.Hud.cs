@@ -24,10 +24,12 @@ namespace Arcade.Compose
             return cached;
         }
 
-        private static void StyleSongField(RectTransform field, TMP_FontAsset font, ref Material shadow)
+        private static void StyleSongField(RectTransform field, TMP_FontAsset font, float size, ref Material shadow)
         {
-            if (!font) return;
             var input = field.GetComponent<TMP_InputField>();
+            input.textComponent.fontSize = size;
+            if (input.placeholder is TMP_Text placeholder) placeholder.fontSize = size;
+            if (!font) return;
             if (input.fontAsset != font) input.fontAsset = font;
             // Share the atlas with the rating, but keep the song text's shadow on its own material.
             if (!shadow)
@@ -39,6 +41,15 @@ namespace Arcade.Compose
                 shadow.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -.5f);
             }
             if (input.textComponent.fontSharedMaterial != shadow) input.textComponent.fontSharedMaterial = shadow;
+            UseCjkPlaceholder(input);
+        }
+
+        // Kazesawa lacks simplified forms such as 师 and 难, so "曲师" mixed it with the Noto
+        // fallback. Like AA (Noto Sans CJK SC placeholders), draw the Chinese labels in one font.
+        private static void UseCjkPlaceholder(TMP_InputField input)
+        {
+            var cjk = AdeEditorText.Font;
+            if (cjk && input.placeholder is TMP_Text placeholder && placeholder.font != cjk) placeholder.font = cjk;
         }
 
         private void StylePlaybackHud()
@@ -106,7 +117,7 @@ namespace Arcade.Compose
             // strip. ArcadeComposeManager places the difficulty buttons, cut and the
             // shared text right edge for editor and player positions.
             var rating = (RectTransform)panel.Find("Difficult");
-            // The 40-unit field is centred on the 30-unit cut (-91 to -121); like AA, the
+            // The 40-unit field is centred on the 32-unit cut (-90 to -122); like AA, the
             // capitals sit centred on it, one unit low.
             rating.anchoredPosition = new Vector2(rating.anchoredPosition.x, -87);
             rating.sizeDelta = new Vector2(112, 40);
@@ -123,10 +134,8 @@ namespace Arcade.Compose
             ratingText.fontSizeMin = 14;
             ratingText.fontSizeMax = 18;
             if (ratingInput.placeholder is TMP_Text placeholder)
-            {
-                if (font) placeholder.font = font;
                 placeholder.alignment = TextAlignmentOptions.Capline;
-            }
+            UseCjkPlaceholder(ratingInput);
             // AA's title/artist lines (-145/-173) are centred on the cover (-113 to -203).
             var name = (RectTransform)panel.Find("Name");
             name.anchoredPosition = new Vector2(-255, -125);
@@ -134,8 +143,9 @@ namespace Arcade.Compose
             var composer = (RectTransform)panel.Find("Composer");
             composer.anchoredPosition = new Vector2(-255, -153);
             composer.sizeDelta = new Vector2(composer.sizeDelta.x, 40);
-            StyleSongField(name, HudFont(ref hudRegular, "Regular"), ref titleShadow);
-            StyleSongField(composer, font, ref artistShadow);
+            // AA's title/artist are 40/32 pt at 0.5 x 1.02 scale.
+            StyleSongField(name, HudFont(ref hudRegular, "Regular"), 20.4f, ref titleShadow);
+            StyleSongField(composer, font, 16.32f, ref artistShadow);
         }
 
         private static bool IsPlaybackHud(Graphic graphic)

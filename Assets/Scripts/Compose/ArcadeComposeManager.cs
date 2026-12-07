@@ -603,12 +603,13 @@ namespace Arcade.Compose
                 difficultyButtons.blocksRaycasts = IsEditorMode;
                 hudDifficulties.anchoredPosition = new Vector2(-284 + shift, hudDifficulties.anchoredPosition.y);
                 if (hudDifficultyCut) hudDifficultyCut.anchoredPosition = new Vector2(shift, hudDifficultyCut.anchoredPosition.y);
-                // Centre the rating between the cut's near (upper) slant corner, 111.5 units
+                // Centre the rating between the cut's near (upper) slant corner, 110.5 units
                 // in from its right edge, and the visible window edge, `shift` in panel space.
-                hudRating.anchoredPosition = new Vector2((shift - 111.5f + shift) / 2 - hudRating.sizeDelta.x / 2,
+                hudRating.anchoredPosition = new Vector2((shift - 110.5f + shift) / 2 - hudRating.sizeDelta.x / 2,
                     hudRating.anchoredPosition.y);
-                // Text ends 20 units inside; fields have 10 units of padding on each side.
-                float fieldRight = shift - 10;
+                // Like AA (text clipped at -36 with the panel 25 out), text ends 11 units
+                // inside the visible edge; fields have 10 units of padding on each side.
+                float fieldRight = shift - 1;
                 hudName.sizeDelta = new Vector2(fieldRight - hudName.anchoredPosition.x, hudName.sizeDelta.y);
                 hudComposer.sizeDelta = new Vector2(fieldRight - hudComposer.anchoredPosition.x, hudComposer.sizeDelta.y);
                 UpdateHudMarquee();
